@@ -341,6 +341,39 @@
     });
   });
 
+  let liveUpdatesConnected = false;
+  let currentRecordVersion = null;
+  const liveSource = new EventSource('/api/live/events');
+  liveSource.addEventListener('live-connection', (event) => {
+    liveUpdatesConnected = Boolean(JSON.parse(event.data).connected);
+  });
+  liveSource.addEventListener('live-update', (event) => {
+    if (JSON.parse(event.data).resource === 'records') window.location.reload();
+  });
+  liveSource.onerror = () => { liveUpdatesConnected = false; };
+
+  async function checkRecordVersion() {
+    const response = await fetch('/api/admin/data/version', { cache: 'no-store' });
+    const result = await responseJson(response);
+    const version = JSON.stringify(result);
+    if (currentRecordVersion !== null && version !== currentRecordVersion) {
+      window.location.reload();
+      return;
+    }
+    currentRecordVersion = version;
+  }
+
+  checkRecordVersion().catch((error) => console.error('Unable to check funding record updates:', error));
+  const recordPollTimer = window.setInterval(() => {
+    if (!liveUpdatesConnected && !document.hidden) {
+      checkRecordVersion().catch((error) => console.error('Unable to check funding record updates:', error));
+    }
+  }, 15000);
+  window.addEventListener('pagehide', () => {
+    liveSource.close();
+    window.clearInterval(recordPollTimer);
+  }, { once: true });
+
   const logoutButton = document.getElementById('logout-button');
   logoutButton.addEventListener('click', async () => {
     logoutButton.disabled = true;

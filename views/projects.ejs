@@ -72,6 +72,16 @@
             <p class="project-location"><%= project.country %><%= project.community_or_province ? ` · ${project.community_or_province}` : '' %> · <%= project.sector %></p>
             <p class="project-description"><%= project.description || 'No description provided.' %></p>
             <div class="project-card-meta"><span><%= project.primary_category || 'General focus' %></span><span><%= project.church_preference %></span><% if (project.budget_usd !== null && project.budget_usd !== '') { %><span>Budget: $<%= Number(project.budget_usd).toLocaleString('en') %></span><% } %></div>
+            <% if (user.role === 'admin' && project.source_key) { %>
+              <div class="project-card-meta project-source-meta">
+                <span><strong>Original category:</strong> <%= project.source_project_category || 'Not provided' %></span>
+                <span><strong>Source status:</strong> <%= project.source_status || 'Not provided' %></span>
+                <span><strong>Target group:</strong> <%= project.target_group || 'Not provided' %></span>
+                <span><strong>Estimated budget:</strong> <%= project.estimated_budget_text || 'Not provided' %></span>
+                <span><strong>Funders / donors:</strong> <%= project.funders_or_donors || 'Not provided' %></span>
+                <span><strong>Source reference:</strong> <%= project.source_reference || 'Not provided' %></span>
+              </div>
+            <% } %>
             <% if (user.role === 'admin' || project.is_published) { %><a class="project-support-link" href="/fundraising?project_id=<%= encodeURIComponent(project.id) %>">View pledge tracker ↗</a><% } %>
 
             <% if (user.role === 'admin') { %>

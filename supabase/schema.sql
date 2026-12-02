@@ -93,6 +93,34 @@ alter table public.records add column if not exists status text not null default
 alter table public.records add column if not exists tags_check text not null default 'Auto-filled - verify';
 alter table public.records add column if not exists updated_at timestamptz not null default now();
 alter table public.records add column if not exists updated_by uuid references public.profiles(id) on delete set null;
+alter table public.records add column if not exists source_record_type text;
+alter table public.records add column if not exists source_status text;
+alter table public.records add column if not exists source_deadline text;
+alter table public.records add column if not exists days_left integer;
+alter table public.records add column if not exists number_of_themes integer;
+alter table public.records add column if not exists potential_score integer;
+alter table public.records add column if not exists priority_themes text[] not null default '{}';
+alter table public.records add column if not exists best_comboni_lead text;
+alter table public.records add column if not exists source_files text;
+
+create table if not exists public.funding_database_references (
+  reference_key text primary key,
+  entry_type text not null check (entry_type in ('excluded', 'platform')),
+  name text not null,
+  details jsonb not null default '{}'::jsonb,
+  source text,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.funding_database_sources (
+  source_key text primary key,
+  source_type text not null check (source_type in ('file', 'web_check')),
+  source_name text not null,
+  source_folder text,
+  contribution text not null,
+  merged_record_count integer not null check (merged_record_count >= 0),
+  updated_at timestamptz not null default now()
+);
 
 create table if not exists public.project_ideas (
   id uuid primary key default gen_random_uuid(),
@@ -107,6 +135,13 @@ create table if not exists public.project_ideas (
   funding_secured_usd numeric not null default 0 check (funding_secured_usd >= 0),
   beneficiaries integer check (beneficiaries is null or beneficiaries >= 0),
   stage text not null default 'Idea' check (stage in ('Idea', 'Concept', 'Under evaluation', 'Funded', 'Active', 'Completed')),
+ source_key text,
+ source_project_category text,
+ source_status text,
+ target_group text,
+ estimated_budget_text text,
+ funders_or_donors text,
+ source_reference text,
   created_by uuid not null references public.profiles(id) on delete cascade,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -115,6 +150,13 @@ create table if not exists public.project_ideas (
 alter table public.project_ideas add column if not exists is_published boolean not null default false;
 alter table public.project_ideas add column if not exists primary_category text;
 alter table public.project_ideas add column if not exists church_preference text not null default 'Any';
+alter table public.project_ideas add column if not exists source_key text;
+alter table public.project_ideas add column if not exists source_project_category text;
+alter table public.project_ideas add column if not exists source_status text;
+alter table public.project_ideas add column if not exists target_group text;
+alter table public.project_ideas add column if not exists estimated_budget_text text;
+alter table public.project_ideas add column if not exists funders_or_donors text;
+alter table public.project_ideas add column if not exists source_reference text;
 alter table public.project_ideas drop constraint if exists project_ideas_primary_category_check;
 alter table public.project_ideas add constraint project_ideas_primary_category_check
   check (primary_category is null or primary_category in ('Pastoral', 'Development', 'Charity', 'Emergency'));
@@ -312,6 +354,8 @@ create index if not exists records_deadline_idx on public.records (next_deadline
 create index if not exists records_status_idx on public.records (status);
 create index if not exists project_ideas_owner_created_idx on public.project_ideas (created_by, created_at desc);
 create index if not exists project_ideas_country_sector_idx on public.project_ideas (country, sector);
+create unique index if not exists project_ideas_source_key_unique_idx
+  on public.project_ideas (source_key);
 create index if not exists campaign_ads_live_idx on public.campaign_ads (is_published, starts_at, ends_at);
 create index if not exists project_applications_project_created_idx
   on public.project_applications (project_id, created_at desc);
@@ -338,7 +382,8 @@ declare
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     foreach table_name in array array[
-      'campaign_ads', 'project_ideas', 'project_applications', 'notifications',
+      'campaign_ads', 'records', 'funding_database_references', 'funding_database_sources',
+      'project_ideas', 'project_applications', 'notifications',
       'project_milestones', 'fundraising_pledges', 'conversations',
       'conversation_participants', 'messages'
     ]
@@ -695,6 +740,8 @@ alter table public.conversation_participants enable row level security;
 alter table public.messages enable row level security;
 alter table public.saved_searches enable row level security;
 alter table public.audit_logs enable row level security;
+alter table public.funding_database_references enable row level security;
+alter table public.funding_database_sources enable row level security;
 alter table public.schema_migrations enable row level security;
 
 drop policy if exists "Active members upload their own profile avatars" on storage.objects;
@@ -731,6 +778,16 @@ create policy "Members can read funding records"
 drop policy if exists "Admins manage funding records" on public.records;
 create policy "Admins manage funding records"
   on public.records for all to authenticated
+  using (public.is_platform_admin())
+  with check (public.is_platform_admin());
+drop policy if exists "Admins manage funding database references" on public.funding_database_references;
+create policy "Admins manage funding database references"
+  on public.funding_database_references for all to authenticated
+  using (public.is_platform_admin())
+  with check (public.is_platform_admin());
+drop policy if exists "Admins manage funding database sources" on public.funding_database_sources;
+create policy "Admins manage funding database sources"
+  on public.funding_database_sources for all to authenticated
   using (public.is_platform_admin())
   with check (public.is_platform_admin());
 
@@ -968,6 +1025,8 @@ revoke update (id, email, full_name, organization, country, role, is_active, cre
 grant select on public.profiles to authenticated;
 grant update (full_name, organization, country, timezone, notification_preferences) on public.profiles to authenticated;
 grant select, insert, update, delete on public.records to authenticated;
+grant select, insert, update, delete on public.funding_database_references to authenticated;
+grant select, insert, update, delete on public.funding_database_sources to authenticated;
 grant select, insert, update, delete on public.project_ideas to authenticated;
 grant select, insert, update, delete on public.project_donors to authenticated;
 grant select, insert, update, delete on public.favourites to authenticated;

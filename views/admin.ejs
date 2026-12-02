@@ -92,6 +92,12 @@
         <label><span>Grant amounts</span><input name="grant_amounts"></label>
         <label><span>Deadlines / cycle</span><input name="deadlines_cycle"></label>
         <label><span>Tags check</span><input name="tags_check" value="Auto-filled - verify"></label>
+        <label><span>Source record type</span><input name="source_record_type"></label>
+        <label><span>Source status</span><input name="source_status"></label>
+        <label><span>Source deadline</span><input name="source_deadline"></label>
+        <label><span>Days left (source snapshot)</span><input name="days_left" type="number" step="1"></label>
+        <label><span>Number of priority themes</span><input name="number_of_themes" type="number" min="0" max="13" step="1"></label>
+        <label><span>Potential score (0–100)</span><input name="potential_score" type="number" min="0" max="100" step="1"></label>
         <div class="admin-checks full">
           <label><input type="checkbox" name="comboni_projects"> Funds Comboni projects</label>
           <label><input type="checkbox" name="case_relevant"> CASE relevant</label>
@@ -104,8 +110,11 @@
         <label class="full"><span>Application procedure</span><textarea name="application_procedure"></textarea></label>
         <label class="full"><span>Contacts (members only)</span><textarea name="contacts"></textarea></label>
         <label class="full"><span>Most relevant for</span><textarea name="most_relevant_for"></textarea></label>
+        <label class="full"><span>Priority themes</span><textarea name="priority_themes" placeholder="Separate themes with semicolons"></textarea></label>
+        <label class="full"><span>Best Comboni lead</span><textarea name="best_comboni_lead"></textarea></label>
         <label class="full"><span>Notes / tips</span><textarea name="notes_tips"></textarea></label>
         <label><span>Source</span><input name="source"></label>
+        <label class="wide"><span>Source files</span><input name="source_files"></label>
         <label class="wide"><span>Where it appears</span><input name="where_it_appears"></label>
         <div class="admin-form-actions"><button class="button button-primary" type="submit" id="save-record">Save record</button><button class="button button-outline" type="button" id="cancel-edit" hidden>Cancel edit</button></div>
       </form>
@@ -117,14 +126,54 @@
         <label class="admin-inline-filter"><span>Show</span><select id="record-list-filter"><option value="all">All records</option><option value="verify">To verify</option></select></label>
       </div>
       <div class="admin-table-wrap"><table class="admin-table">
-        <thead><tr><th>ID</th><th>Name</th><th>Type</th><th>Category</th><th>Status</th><th>Tags check</th><th>Updated</th><th>Actions</th></tr></thead>
+        <thead><tr><th>ID</th><th>Name</th><th>Type</th><th>Category</th><th>Status</th><th>Potential</th><th>Tags check</th><th>Updated</th><th>Actions</th></tr></thead>
         <tbody id="record-list">
           <% records.forEach(record => { const toVerify = Boolean(String(record.tags_check || '').trim()) || record.status === 'To verify'; %>
             <tr id="record-<%= encodeURIComponent(record.id) %>" data-record-row data-verify="<%= toVerify %>">
-              <td><%= record.id %></td><td><strong><%= record.name %></strong></td><td><%= record.record_type %></td><td><%= record.primary_category %></td><td><%= record.status %></td><td><%= record.tags_check || '—' %></td><td><%= new Date(record.updated_at).toLocaleDateString('en') %></td>
+              <td><%= record.id %></td><td><strong><%= record.name %></strong></td><td><%= record.record_type %></td><td><%= record.primary_category %></td><td><%= record.source_status || record.status %></td><td><%= record.potential_score == null ? '—' : `${record.potential_score} / 100` %> · <%= record.fit || 'Unrated' %></td><td><%= record.tags_check || '—' %></td><td><%= new Date(record.updated_at).toLocaleDateString('en') %></td>
               <td><div class="table-actions"><button class="button button-outline" type="button" data-edit-record="<%= encodeURIComponent(record.id) %>">Edit</button><button class="button button-outline" type="button" data-delete-record="<%= encodeURIComponent(record.id) %>">Delete</button></div></td>
             </tr>
           <% }) %>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="admin-section" id="funding-references">
+      <div class="admin-section-heading"><div><h2>Funding database references</h2><p><%= referenceEntries.length %> excluded items and search resources retained for administrators.</p></div></div>
+      <div class="admin-table-wrap"><table class="admin-table">
+        <thead><tr><th>Type</th><th>Name</th><th>Summary</th><th>Source details</th></tr></thead>
+        <tbody>
+          <% referenceEntries.forEach(entry => { const details = entry.details || {}; %>
+            <tr>
+              <td><%= entry.entry_type === 'excluded' ? 'Excluded / not eligible' : 'Search platform' %></td>
+              <td><strong><%= entry.name %></strong></td>
+              <td><%= details['Reason not prioritised'] || details['What it is'] || '—' %></td>
+              <td><details><summary>View source details</summary><dl>
+                <% Object.entries(details).forEach(([label, value]) => { if (value) { %>
+                  <dt><%= label %></dt><dd><%= value %></dd>
+                <% } }); %>
+              </dl></details></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="admin-section" id="funding-sources">
+      <div class="admin-section-heading">
+        <div><h2>Source files analysed</h2><p><%= sourceFiles.length %> source entries · per-file counts overlap and are not additive.</p></div>
+      </div>
+      <div class="admin-table-wrap"><table class="admin-table">
+        <thead><tr><th>Source file</th><th>What it contributed</th><th>Records in merged database</th><th>Location</th></tr></thead>
+        <tbody>
+          <% sourceFiles.forEach(source => { %>
+            <tr>
+              <td><strong><%= source.source_name %></strong><% if (source.source_type === 'web_check') { %><small>Web verification</small><% } %></td>
+              <td><%= source.contribution %></td>
+              <td><%= source.merged_record_count %></td>
+              <td><%= source.source_folder || '—' %></td>
+            </tr>
+          <% }); %>
         </tbody>
       </table></div>
     </section>

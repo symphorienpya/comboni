@@ -47,6 +47,16 @@
   function projectCard(project) {
     const application = project.application;
     const owner = project.created_by === config.userId;
+    const sourceDetails = config.role === 'admin' && project.source_key
+      ? `<div class="project-card-meta project-source-meta">
+          <span><strong>Original category:</strong> ${escapeHtml(project.source_project_category || 'Not provided')}</span>
+          <span><strong>Source status:</strong> ${escapeHtml(project.source_status || 'Not provided')}</span>
+          <span><strong>Target group:</strong> ${escapeHtml(project.target_group || 'Not provided')}</span>
+          <span><strong>Estimated budget:</strong> ${escapeHtml(project.estimated_budget_text || 'Not provided')}</span>
+          <span><strong>Funders / donors:</strong> ${escapeHtml(project.funders_or_donors || 'Not provided')}</span>
+          <span><strong>Source reference:</strong> ${escapeHtml(project.source_reference || 'Not provided')}</span>
+        </div>`
+      : '';
     let actions = '';
     if (config.role === 'admin') {
       actions = `<div class="project-card-footer"><span>${project.application_count || 0} applications</span>
@@ -71,6 +81,7 @@
       <p class="project-location">${escapeHtml(project.country)}${project.community_or_province ? ` · ${escapeHtml(project.community_or_province)}` : ''} · ${escapeHtml(project.sector)}</p>
       <p class="project-description">${escapeHtml(project.description || 'No description provided.')}</p>
       <div class="project-card-meta"><span>${escapeHtml(project.primary_category || 'General focus')}</span><span>${escapeHtml(project.church_preference)}</span>${project.budget_usd !== null ? `<span>Budget: $${Number(project.budget_usd).toLocaleString('en')}</span>` : ''}</div>
+      ${sourceDetails}
       ${config.role === 'admin' || project.is_published ? `<a class="project-support-link" href="/fundraising?project_id=${encodeURIComponent(project.id)}">View pledge tracker ↗</a>` : ''}
       ${actions}
     </article>`;

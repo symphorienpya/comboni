@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
-    "create-admin": "node scripts/create-admin.js"
+    "create-admin": "node scripts/create-admin.js",
+    "import-funding-database": "node scripts/import-funding-database.js",
+    "import-projects": "node scripts/import-projects.js"
   },
   "engines": {
     "node": ">=18"

@@ -47,10 +47,13 @@ const RECORD_FIELDS = [
   'fit', 'description', 'projects_funded', 'grant_amounts', 'funding_priorities',
   'requirements_eligibility', 'application_procedure', 'deadlines_cycle', 'next_deadline',
   'contacts', 'website', 'most_relevant_for', 'notes_tips', 'source', 'where_it_appears',
-  'countries_funded', 'sectors', 'status', 'tags_check'
+  'countries_funded', 'sectors', 'status', 'tags_check', 'source_record_type',
+  'source_status', 'source_deadline', 'days_left', 'number_of_themes', 'potential_score',
+  'priority_themes', 'best_comboni_lead', 'source_files'
 ];
 const RECORD_TEXT_FIELDS = RECORD_FIELDS.filter((field) => ![
-  'comboni_projects', 'case_relevant', 'ist_relevant', 'countries_funded', 'sectors'
+  'comboni_projects', 'case_relevant', 'ist_relevant', 'countries_funded', 'sectors',
+  'days_left', 'number_of_themes', 'potential_score', 'priority_themes'
 ].includes(field));
 const CATEGORIES = ['Pastoral', 'Development', 'Charity', 'Emergency'];
 const RECORD_TYPES = ['Funder', 'Fellowship / Award', 'Search platform'];
@@ -253,6 +256,21 @@ function parseBoolean(value, field) {
   throw new Error(`${field} must be true or false.`);
 }
 
+function parseOptionalInteger(value, field, min, max) {
+  if (value === '' || value === undefined || value === null) return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(`${field} must be a whole number between ${min} and ${max}.`);
+  }
+  return parsed;
+}
+
+function splitThemeList(value) {
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  if (typeof value !== 'string' || !value.trim()) return [];
+  return value.split(/[;|]/).map((item) => item.trim()).filter(Boolean);
+}
+
 function normalizeDate(value) {
   if (value === '' || value === null || value === undefined) return null;
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
@@ -289,6 +307,9 @@ function recordFromInput(input, actorId, idOverride) {
   const status = String(input.status || 'Active').trim();
   const fit = String(input.fit || '').trim();
   const deadline = normalizeDate(input.next_deadline);
+  const daysLeft = parseOptionalInteger(input.days_left, 'days_left', -100000, 100000);
+  const numberOfThemes = parseOptionalInteger(input.number_of_themes, 'number_of_themes', 0, 13);
+  const potentialScore = parseOptionalInteger(input.potential_score, 'potential_score', 0, 100);
   if (!id || id.length > 100) throw new Error('Each record needs an ID of at most 100 characters.');
   if (!name) throw new Error(`Record ${id} is missing a name.`);
   if (!RECORD_TYPES.includes(recordType)) throw new Error(`Record ${id} has an invalid record_type.`);
@@ -321,13 +342,21 @@ function recordFromInput(input, actorId, idOverride) {
     tags_check: String(input.tags_check === undefined ? 'Auto-filled - verify' : input.tags_check).trim(),
     countries_funded: splitList(input.countries_funded),
     sectors: splitList(input.sectors),
+    priority_themes: splitThemeList(input.priority_themes),
     next_deadline: deadline,
+    days_left: daysLeft,
+    number_of_themes: numberOfThemes,
+    potential_score: potentialScore,
     website: website || null,
     updated_at: new Date().toISOString(),
     updated_by: actorId
   };
   RECORD_TEXT_FIELDS.forEach((field) => {
-    if (!['id', 'name', 'record_type', 'church_status', 'primary_category', 'fit', 'status', 'tags_check', 'next_deadline', 'website'].includes(field)) {
+    if (![
+      'id', 'name', 'record_type', 'church_status', 'primary_category', 'fit', 'status',
+      'tags_check', 'next_deadline', 'website', 'days_left', 'number_of_themes',
+      'potential_score', 'priority_themes'
+    ].includes(field)) {
       record[field] = String(input[field] || '').trim() || null;
     }
   });
@@ -1178,8 +1207,10 @@ app.get('/records/:id', requireUser, asyncRoute(async (req, res) => {
 }));
 
 app.get(['/admin', '/admin/dashboard'], requireRole('admin'), asyncRoute(async (req, res) => {
-  const [records, profilesResult, authUsers, adsResult, board, pledgesResult, auditResult] = await Promise.all([
+  const [records, referencesResult, sourcesResult, profilesResult, authUsers, adsResult, board, pledgesResult, auditResult] = await Promise.all([
     loadRecords(req),
+    db(req).from('funding_database_references').select('*').order('entry_type').order('name'),
+    db(req).from('funding_database_sources').select('*').order('source_key'),
     db(req).from('profiles').select('id,email,full_name,role,is_active,must_change_password,created_at').order('created_at', { ascending: false }),
     loadAuthUsers(),
     db(req).from('campaign_ads').select('*').order('created_at', { ascending: false }),
@@ -1187,6 +1218,8 @@ app.get(['/admin', '/admin/dashboard'], requireRole('admin'), asyncRoute(async (
     db(req).from('fundraising_pledges').select('id,project_id,amount,currency,status,created_at').order('created_at', { ascending: false }),
     db(req).from('audit_logs').select('id,actor_id,action,entity_type,entity_id,details,created_at').order('created_at', { ascending: false }).limit(12)
   ]);
+  if (referencesResult.error) throw new Error(`Unable to load funding database references: ${referencesResult.error.message}`);
+  if (sourcesResult.error) throw new Error(`Unable to load funding database sources: ${sourcesResult.error.message}`);
   if (profilesResult.error) throw new Error(`Unable to load member list: ${profilesResult.error.message}`);
   if (pledgesResult.error) throw new Error(`Unable to load fundraising reports: ${pledgesResult.error.message}`);
   if (auditResult.error) throw new Error(`Unable to load audit history: ${auditResult.error.message}`);
@@ -1236,6 +1269,8 @@ app.get(['/admin', '/admin/dashboard'], requireRole('admin'), asyncRoute(async (
   res.render('admin', {
     user: req.session.user,
     records,
+    referenceEntries: referencesResult.data || [],
+    sourceFiles: sourcesResult.data || [],
     members,
     campaignAds: adsResult.data || [],
     campaignAdsAvailable,
@@ -1263,6 +1298,35 @@ app.get('/admin/records/export.csv', requireRole('admin'), asyncRoute(async (req
     'Cache-Control': 'no-store'
   });
   res.send(`\uFEFF${lines.join('\r\n')}`);
+}));
+
+app.get('/api/admin/data/version', requireRole('admin'), asyncRoute(async (req, res) => {
+  const [recordsResult, referencesResult, sourcesResult] = await Promise.all([
+    db(req).from('records').select('id,updated_at', { count: 'exact' })
+      .order('updated_at', { ascending: false }).limit(1),
+    db(req).from('funding_database_references').select('reference_key,updated_at', { count: 'exact' })
+      .order('updated_at', { ascending: false }).limit(1),
+    db(req).from('funding_database_sources').select('source_key,updated_at', { count: 'exact' })
+      .order('updated_at', { ascending: false }).limit(1)
+  ]);
+  if (recordsResult.error) return res.status(400).json({ error: recordsResult.error.message });
+  if (referencesResult.error) return res.status(400).json({ error: referencesResult.error.message });
+  if (sourcesResult.error) return res.status(400).json({ error: sourcesResult.error.message });
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    records: {
+      count: recordsResult.count || 0,
+      latestUpdatedAt: recordsResult.data?.[0]?.updated_at || null
+    },
+    references: {
+      count: referencesResult.count || 0,
+      latestUpdatedAt: referencesResult.data?.[0]?.updated_at || null
+    },
+    sources: {
+      count: sourcesResult.count || 0,
+      latestUpdatedAt: sourcesResult.data?.[0]?.updated_at || null
+    }
+  });
 }));
 
 app.get('/admin/analytics/export.csv', requireRole('admin'), asyncRoute(async (req, res) => {
@@ -2088,6 +2152,7 @@ app.post('/api/admin/records/import', requireRole('admin'), upload.single('file'
   }
   const { error } = await adminClient.from('records').upsert(records, { onConflict: 'id' });
   if (error) return res.status(400).json({ error: `Import failed: ${error.message}` });
+  broadcastLiveUpdate('records');
   res.json({ imported: records.length, message: `${records.length} records imported or updated.` });
 }));
 
@@ -2104,6 +2169,7 @@ app.post('/api/admin/records', requireRole('admin'), asyncRoute(async (req, res)
     }
     return res.status(400).json({ error: error.message });
   }
+  broadcastLiveUpdate('records');
   res.status(201).json({ record: data });
 }));
 
@@ -2119,12 +2185,14 @@ app.put('/api/admin/records/:id', requireRole('admin'), asyncRoute(async (req, r
     .select()
     .single();
   if (error) return res.status(400).json({ error: error.message });
+  broadcastLiveUpdate('records');
   res.json({ record: data });
 }));
 
 app.delete('/api/admin/records/:id', requireRole('admin'), asyncRoute(async (req, res) => {
   const { error } = await db(req).from('records').delete().eq('id', req.params.id);
   if (error) return res.status(400).json({ error: error.message });
+  broadcastLiveUpdate('records');
   res.json({ deleted: req.params.id });
 }));
 
@@ -2369,6 +2437,15 @@ function connectRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'campaign_ads' }, () => {
       broadcastCampaignAdsChanged();
       broadcastLiveUpdate('campaigns');
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, () => {
+      broadcastLiveUpdate('records');
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'funding_database_references' }, () => {
+      broadcastLiveUpdate('records');
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'funding_database_sources' }, () => {
+      broadcastLiveUpdate('records');
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'project_ideas' }, () => {
       broadcastLiveUpdate('projects');
