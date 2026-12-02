@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172d52">
+  <link rel="icon" type="image/jpeg" href="/logo_comboni.jpeg">
+  <title>Sponsor dashboard — Donors and Funding Opportunity</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/platform.css">
+  <script>window.SPONSOR_DASHBOARD = { organization: <%- JSON.stringify(user.organization || '').replace(/</g, '\\u003c') %> };</script>
+  <script src="/sponsor-dashboard.js" defer></script>
+</head>
+<body class="sponsor-page">
+  <header class="sponsor-header">
+    <a class="sponsor-brand" href="/sponsor/dashboard"><span class="sponsor-brand-icon">C</span><span><strong>Comboni Connect</strong><small>SPONSOR PORTAL</small></span></a>
+    <nav class="sponsor-top-nav" aria-label="Sponsor navigation">
+      <a class="selected" href="#overview">Overview</a><a href="#opportunities">Your opportunities</a><a href="#applications">Applicants</a><a href="#projects">Assigned projects</a><a href="/profile">Account</a>
+    </nav>
+    <div class="sponsor-header-actions"><span class="sponsor-live" data-live-state><i></i> Connecting live updates</span><button class="button button-outline button-small" data-logout>Sign out</button></div>
+  </header>
+  <main class="sponsor-shell" data-sponsor-dashboard>
+    <section class="sponsor-hero" id="overview">
+      <div class="sponsor-hero-copy">
+        <p class="sponsor-kicker"><span></span> PARTNER PORTFOLIO</p>
+        <h1>Welcome back, <span><%= (user.full_name || 'partner').split(' ')[0] %>.</span></h1>
+        <p>Manage your funding opportunities and follow the Comboni projects assigned to <strong><%= user.organization || 'your organization' %></strong>.</p>
+        <div class="sponsor-hero-actions"><a class="button button-light" href="#opportunity-form">Submit an opportunity <span aria-hidden="true">↗</span></a><a class="sponsor-text-link" href="/opportunities">View member opportunity board <span aria-hidden="true">→</span></a></div>
+      </div>
+      <div class="sponsor-hero-art" aria-hidden="true"><div class="sponsor-orbit orbit-one"></div><div class="sponsor-orbit orbit-two"></div><div class="sponsor-orbit orbit-three"></div><div class="sponsor-art-center">C</div><span class="sponsor-art-caption">Impact, made visible</span></div>
+      <div class="sponsor-hero-date"><span>PORTFOLIO DATE</span><strong data-today>—</strong></div>
+    </section>
+
+    <section class="sponsor-stat-grid" aria-label="Portfolio summary">
+      <article><span>Live opportunities</span><strong data-stat="published">—</strong><small>Visible to community members</small><i class="stat-mark mark-blue">↗</i></article>
+      <article><span>In review</span><strong data-stat="pending">—</strong><small>Awaiting administrator approval</small><i class="stat-mark mark-amber">◷</i></article>
+      <article><span>Applicants</span><strong data-stat="applications">—</strong><small>Across your opportunities</small><i class="stat-mark mark-violet">◎</i></article>
+      <article><span>Assigned projects</span><strong data-stat="projects">—</strong><small>In your partner portfolio</small><i class="stat-mark mark-green">◈</i></article>
+    </section>
+
+    <section class="sponsor-content-grid">
+      <div class="sponsor-main-column">
+        <section class="sponsor-panel" id="opportunities">
+          <div class="sponsor-panel-heading"><div><p class="sponsor-kicker">FUNDING PIPELINE</p><h2>Your opportunities</h2><p>Submit offers for administrator review before they appear on the member board.</p></div><a class="sponsor-inline-link" href="/opportunities">Member board <span aria-hidden="true">↗</span></a></div>
+          <div class="sponsor-opportunity-list" data-list="opportunities"><div class="sponsor-loading">Loading your opportunities…</div></div>
+        </section>
+
+        <section class="sponsor-panel" id="applications">
+          <div class="sponsor-panel-heading"><div><p class="sponsor-kicker">COMMUNITY RESPONSE</p><h2>Applicants</h2><p>Review and update applications submitted to your published offers.</p></div><span class="sponsor-count" data-count="applications">0</span></div>
+          <div class="sponsor-applications-list" data-list="applications"><div class="sponsor-loading">Loading applications…</div></div>
+        </section>
+
+        <section class="sponsor-panel" id="projects">
+          <div class="sponsor-panel-heading"><div><p class="sponsor-kicker">PROJECT DELIVERY</p><h2>Assigned projects</h2><p>See progress and record your own tracked contribution. Other sponsors’ amounts remain private.</p></div><span class="sponsor-count" data-count="projects">0</span></div>
+          <div class="sponsor-project-list" data-list="projects"><div class="sponsor-loading">Loading your project portfolio…</div></div>
+        </section>
+      </div>
+
+      <aside class="sponsor-side-column">
+        <section class="sponsor-form-panel" id="opportunity-form">
+          <div class="sponsor-form-heading"><span class="sponsor-form-icon">+</span><div><p class="sponsor-kicker">SHARE AN OFFER</p><h2 data-form-title>Submit opportunity</h2></div></div>
+          <p class="sponsor-form-intro">Your submission stays private until a Comboni administrator approves it.</p>
+          <form class="sponsor-opportunity-form" data-opportunity-form>
+            <label>Opportunity title<input name="title" maxlength="180" required placeholder="e.g. Community Health Innovation Grant"></label>
+            <div class="sponsor-form-row">
+              <label>Funding category<select name="category" required><option value="">Select category</option><option>Development</option><option>Education</option><option>Health</option><option>Pastoral</option><option>Emergency</option><option>Environment</option><option>Other</option></select></label>
+              <label>Offer type<select name="opportunity_type" required><option value="">Select type</option><option>Grant</option><option>Partnership</option><option>Fellowship</option><option>Award</option><option>Emergency support</option><option>Other</option></select></label>
+            </div>
+            <div class="sponsor-form-row">
+              <label>Eligible country / region<input name="country" maxlength="100" required placeholder="East Africa, global…"></label>
+              <label>Funding range<input name="budget_range" maxlength="100" placeholder="e.g. $10,000–$50,000"></label>
+            </div>
+            <label>Application deadline<input name="deadline" type="date"></label>
+            <label>Opportunity details<textarea name="description" rows="5" minlength="20" maxlength="4000" required placeholder="Describe the purpose, eligibility and application route…"></textarea></label>
+            <p class="sponsor-form-notice" data-form-notice role="status" hidden></p>
+            <div class="sponsor-form-actions"><button class="button button-primary" type="submit">Send for approval <span aria-hidden="true">→</span></button><button class="button button-outline" type="button" data-cancel-edit hidden>Cancel edit</button></div>
+          </form>
+          <div class="sponsor-approval-note"><span>✓</span><p><strong>Administrator review</strong><br>Published offers become available to active community members.</p></div>
+        </section>
+        <section class="sponsor-help-card"><div class="sponsor-help-icon">i</div><div><p class="sponsor-kicker">PARTNER SUPPORT</p><h3>Need to update your profile?</h3><p>Keep your organization and contact details current for your partner portfolio.</p><a href="/profile">Manage account <span aria-hidden="true">→</span></a></div></section>
+      </aside>
+    </section>
+    <footer class="sponsor-footer"><span>Comboni Connect · Sponsor workspace</span><span>Live data from your secure partner portfolio</span></footer>
+  </main>
+  <div class="toast sponsor-toast" data-toast role="status" aria-live="polite"></div>
+</body>
+</html>

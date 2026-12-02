@@ -30,7 +30,7 @@ update public.profiles
 set role = 'member', is_active = false
 where role in ('user', 'donor');
 alter table public.profiles alter column role set default 'member';
-alter table public.profiles add constraint profiles_role_check check (role in ('admin', 'member'));
+alter table public.profiles add constraint profiles_role_check check (role in ('admin', 'member', 'sponsor'));
 
 create table if not exists public.records (
   id text primary key,
@@ -256,6 +256,7 @@ create table if not exists public.fundraising_pledges (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.project_ideas(id) on delete cascade,
   created_by uuid not null references public.profiles(id) on delete restrict,
+  sponsor_id uuid references public.profiles(id) on delete set null,
   donor_name text not null check (char_length(donor_name) between 1 and 160),
   donor_email text not null default '',
   amount numeric(14, 2) not null check (amount > 0),
@@ -264,6 +265,49 @@ create table if not exists public.fundraising_pledges (
   note text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
+);
+
+alter table public.fundraising_pledges add column if not exists sponsor_id uuid references public.profiles(id) on delete set null;
+
+create table if not exists public.sponsor_opportunities (
+  id uuid primary key default gen_random_uuid(),
+  sponsor_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null check (char_length(title) between 3 and 180),
+  organization text not null check (char_length(organization) between 1 and 160),
+  country text not null check (char_length(country) between 1 and 100),
+  category text not null check (char_length(category) between 1 and 80),
+  opportunity_type text not null check (opportunity_type in ('Grant', 'Partnership', 'Fellowship', 'Award', 'Emergency support', 'Other')),
+  budget_range text not null default '',
+  deadline date,
+  description text not null check (char_length(description) between 20 and 4000),
+  status text not null default 'pending_review' check (status in ('pending_review', 'published', 'rejected', 'closed')),
+  admin_note text not null default '',
+  reviewed_by uuid references public.profiles(id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.sponsor_opportunity_applications (
+  id uuid primary key default gen_random_uuid(),
+  opportunity_id uuid not null references public.sponsor_opportunities(id) on delete cascade,
+  applicant_id uuid not null references public.profiles(id) on delete cascade,
+  applicant_name text not null check (char_length(applicant_name) between 1 and 160),
+  applicant_country text not null default '',
+  message text not null default '' check (char_length(message) <= 2000),
+  status text not null default 'received' check (status in ('received', 'reviewing', 'shortlisted', 'declined', 'awarded')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (opportunity_id, applicant_id)
+);
+
+create table if not exists public.sponsor_project_assignments (
+  sponsor_id uuid not null references public.profiles(id) on delete cascade,
+  project_id uuid not null references public.project_ideas(id) on delete cascade,
+  assigned_by uuid not null references public.profiles(id) on delete restrict,
+  admin_note text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (sponsor_id, project_id)
 );
 
 create table if not exists public.conversations (
@@ -367,6 +411,16 @@ create index if not exists project_milestones_project_position_idx
   on public.project_milestones (project_id, position, due_date);
 create index if not exists fundraising_pledges_project_status_idx
   on public.fundraising_pledges (project_id, status, created_at desc);
+create index if not exists fundraising_pledges_sponsor_idx
+  on public.fundraising_pledges (sponsor_id, created_at desc) where sponsor_id is not null;
+create index if not exists sponsor_opportunities_owner_status_idx
+  on public.sponsor_opportunities (sponsor_id, status, created_at desc);
+create index if not exists sponsor_opportunities_public_deadline_idx
+  on public.sponsor_opportunities (deadline) where status = 'published';
+create index if not exists sponsor_opportunity_applications_opportunity_idx
+  on public.sponsor_opportunity_applications (opportunity_id, created_at desc);
+create index if not exists sponsor_project_assignments_project_idx
+  on public.sponsor_project_assignments (project_id);
 create index if not exists conversation_participants_user_idx
   on public.conversation_participants (user_id, conversation_id);
 create index if not exists messages_conversation_created_idx
@@ -384,7 +438,8 @@ begin
     foreach table_name in array array[
       'campaign_ads', 'records', 'funding_database_references', 'funding_database_sources',
       'project_ideas', 'project_applications', 'notifications',
-      'project_milestones', 'fundraising_pledges', 'conversations',
+      'project_milestones', 'fundraising_pledges', 'sponsor_opportunities',
+      'sponsor_opportunity_applications', 'sponsor_project_assignments', 'conversations',
       'conversation_participants', 'messages'
     ]
     loop
@@ -432,6 +487,16 @@ as $$
     select 1 from public.profiles
     where id = (select auth.uid()) and is_active
   )
+$$;
+
+create or replace function public.is_active_sponsor()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(public.current_profile_role() = 'sponsor', false)
 $$;
 
 create or replace function public.is_conversation_participant(target_conversation uuid)
@@ -591,6 +656,58 @@ begin
 end;
 $$;
 
+create or replace function public.set_sponsor_opportunity_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  select organization
+  into new.organization
+  from public.profiles
+  where id = new.sponsor_id and role = 'sponsor' and is_active;
+  if new.organization is null then
+    raise exception 'An active sponsor organization is required.';
+  end if;
+  if tg_op = 'INSERT' then
+    new.status := 'pending_review';
+    new.reviewed_by := null;
+    new.reviewed_at := null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists set_sponsor_opportunity_owner on public.sponsor_opportunities;
+create trigger set_sponsor_opportunity_owner
+  before insert or update of sponsor_id, organization on public.sponsor_opportunities
+  for each row execute procedure public.set_sponsor_opportunity_owner();
+
+create or replace function public.set_sponsor_opportunity_applicant()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  select coalesce(nullif(full_name, ''), email), coalesce(country, '')
+  into new.applicant_name, new.applicant_country
+  from public.profiles
+  where id = new.applicant_id and role = 'member' and is_active;
+  if new.applicant_name is null then
+    raise exception 'An active member account is required to apply.';
+  end if;
+  new.status := 'received';
+  return new;
+end;
+$$;
+
+drop trigger if exists set_sponsor_opportunity_applicant on public.sponsor_opportunity_applications;
+create trigger set_sponsor_opportunity_applicant
+  before insert on public.sponsor_opportunity_applications
+  for each row execute procedure public.set_sponsor_opportunity_applicant();
+
 drop trigger if exists guard_project_publication on public.project_ideas;
 drop trigger if exists guard_project_publication_insert on public.project_ideas;
 drop trigger if exists guard_project_publication_update on public.project_ideas;
@@ -659,6 +776,15 @@ create trigger audit_project_milestones after insert or update or delete on publ
   for each row execute procedure public.capture_audit_log();
 drop trigger if exists audit_fundraising_pledges on public.fundraising_pledges;
 create trigger audit_fundraising_pledges after insert or update or delete on public.fundraising_pledges
+  for each row execute procedure public.capture_audit_log();
+drop trigger if exists audit_sponsor_opportunities on public.sponsor_opportunities;
+create trigger audit_sponsor_opportunities after insert or update or delete on public.sponsor_opportunities
+  for each row execute procedure public.capture_audit_log();
+drop trigger if exists audit_sponsor_opportunity_applications on public.sponsor_opportunity_applications;
+create trigger audit_sponsor_opportunity_applications after insert or update or delete on public.sponsor_opportunity_applications
+  for each row execute procedure public.capture_audit_log();
+drop trigger if exists audit_sponsor_project_assignments on public.sponsor_project_assignments;
+create trigger audit_sponsor_project_assignments after insert or update or delete on public.sponsor_project_assignments
   for each row execute procedure public.capture_audit_log();
 drop trigger if exists notify_pledge_changes on public.fundraising_pledges;
 create trigger notify_pledge_changes after insert or update of status on public.fundraising_pledges
@@ -735,6 +861,9 @@ alter table public.project_applications enable row level security;
 alter table public.notifications enable row level security;
 alter table public.project_milestones enable row level security;
 alter table public.fundraising_pledges enable row level security;
+alter table public.sponsor_opportunities enable row level security;
+alter table public.sponsor_opportunity_applications enable row level security;
+alter table public.sponsor_project_assignments enable row level security;
 alter table public.conversations enable row level security;
 alter table public.conversation_participants enable row level security;
 alter table public.messages enable row level security;
@@ -774,7 +903,7 @@ create policy "Users update their own profile"
 drop policy if exists "Members can read funding records" on public.records;
 create policy "Members can read funding records"
   on public.records for select to authenticated
-  using (public.is_active_member());
+  using (public.current_profile_role() = 'member');
 drop policy if exists "Admins manage funding records" on public.records;
 create policy "Admins manage funding records"
   on public.records for all to authenticated
@@ -792,12 +921,22 @@ create policy "Admins manage funding database sources"
   with check (public.is_platform_admin());
 
 drop policy if exists "Members see their projects and admins see all" on public.project_ideas;
-create policy "Members see their projects and admins see all"
+drop policy if exists "Members and assigned sponsors view projects" on public.project_ideas;
+create policy "Members and assigned sponsors view projects"
   on public.project_ideas for select to authenticated
   using (
     public.is_platform_admin()
-    or (created_by = (select auth.uid()) and public.is_active_member())
-    or (is_published and public.is_active_member())
+    or (
+      public.current_profile_role() = 'member'
+      and (created_by = (select auth.uid()) or is_published)
+    )
+    or (
+      public.is_active_sponsor()
+      and exists (
+        select 1 from public.sponsor_project_assignments spa
+        where spa.project_id = id and spa.sponsor_id = (select auth.uid())
+      )
+    )
   );
 drop policy if exists "Members create their own projects" on public.project_ideas;
 drop policy if exists "Members and admins create project ideas" on public.project_ideas;
@@ -883,7 +1022,7 @@ create policy "Admins manage campaign ads"
 drop policy if exists "Applicants and admins view project applications" on public.project_applications;
 create policy "Applicants and admins view project applications"
   on public.project_applications for select to authenticated
-  using (public.is_platform_admin() or (applicant_id = (select auth.uid()) and public.is_active_member()));
+  using (public.is_platform_admin() or (applicant_id = (select auth.uid()) and public.current_profile_role() = 'member'));
 drop policy if exists "Members apply to published projects" on public.project_applications;
 create policy "Members apply to published projects"
   on public.project_applications for insert to authenticated
@@ -916,17 +1055,121 @@ create policy "Users mark their own notifications read"
   using (user_id = (select auth.uid()) and public.is_active_member())
   with check (user_id = (select auth.uid()) and public.is_active_member());
 
+drop policy if exists "Members and sponsors view published funding opportunities" on public.sponsor_opportunities;
+create policy "Members and sponsors view published funding opportunities"
+  on public.sponsor_opportunities for select to authenticated
+  using (
+    public.is_platform_admin()
+    or (status = 'published' and public.current_profile_role() in ('member', 'sponsor'))
+    or (sponsor_id = (select auth.uid()) and public.is_active_sponsor())
+  );
+drop policy if exists "Sponsors submit their own opportunities" on public.sponsor_opportunities;
+create policy "Sponsors submit their own opportunities"
+  on public.sponsor_opportunities for insert to authenticated
+  with check (
+    sponsor_id = (select auth.uid())
+    and public.is_active_sponsor()
+    and status = 'pending_review'
+    and reviewed_by is null
+    and reviewed_at is null
+  );
+drop policy if exists "Sponsors edit opportunities awaiting review" on public.sponsor_opportunities;
+create policy "Sponsors edit opportunities awaiting review"
+  on public.sponsor_opportunities for update to authenticated
+  using (
+    sponsor_id = (select auth.uid())
+    and public.is_active_sponsor()
+    and status in ('pending_review', 'rejected')
+  )
+  with check (
+    sponsor_id = (select auth.uid())
+    and public.is_active_sponsor()
+    and status in ('pending_review', 'rejected')
+  );
+drop policy if exists "Admins manage sponsor opportunities" on public.sponsor_opportunities;
+create policy "Admins manage sponsor opportunities"
+  on public.sponsor_opportunities for all to authenticated
+  using (public.is_platform_admin())
+  with check (public.is_platform_admin());
+
+drop policy if exists "Applicants and opportunity sponsors view applications" on public.sponsor_opportunity_applications;
+create policy "Applicants and opportunity sponsors view applications"
+  on public.sponsor_opportunity_applications for select to authenticated
+  using (
+    public.is_platform_admin()
+    or (applicant_id = (select auth.uid()) and public.current_profile_role() = 'member')
+    or (
+      public.is_active_sponsor()
+      and exists (
+        select 1 from public.sponsor_opportunities so
+        where so.id = opportunity_id and so.sponsor_id = (select auth.uid())
+      )
+    )
+  );
+drop policy if exists "Members apply to published sponsor opportunities" on public.sponsor_opportunity_applications;
+create policy "Members apply to published sponsor opportunities"
+  on public.sponsor_opportunity_applications for insert to authenticated
+  with check (
+    applicant_id = (select auth.uid())
+    and public.current_profile_role() = 'member'
+    and status = 'received'
+    and exists (
+      select 1 from public.sponsor_opportunities so
+      where so.id = opportunity_id and so.status = 'published'
+    )
+  );
+drop policy if exists "Sponsors review their opportunity applications" on public.sponsor_opportunity_applications;
+create policy "Sponsors review their opportunity applications"
+  on public.sponsor_opportunity_applications for update to authenticated
+  using (
+    public.is_active_sponsor()
+    and exists (
+      select 1 from public.sponsor_opportunities so
+      where so.id = opportunity_id and so.sponsor_id = (select auth.uid())
+    )
+  )
+  with check (
+    public.is_active_sponsor()
+    and exists (
+      select 1 from public.sponsor_opportunities so
+      where so.id = opportunity_id and so.sponsor_id = (select auth.uid())
+    )
+  );
+drop policy if exists "Admins manage sponsor opportunity applications" on public.sponsor_opportunity_applications;
+create policy "Admins manage sponsor opportunity applications"
+  on public.sponsor_opportunity_applications for all to authenticated
+  using (public.is_platform_admin())
+  with check (public.is_platform_admin());
+
+drop policy if exists "Sponsors view their assigned projects" on public.sponsor_project_assignments;
+create policy "Sponsors view their assigned projects"
+  on public.sponsor_project_assignments for select to authenticated
+  using (sponsor_id = (select auth.uid()) and public.is_active_sponsor());
+drop policy if exists "Admins manage sponsor project assignments" on public.sponsor_project_assignments;
+create policy "Admins manage sponsor project assignments"
+  on public.sponsor_project_assignments for all to authenticated
+  using (public.is_platform_admin())
+  with check (public.is_platform_admin());
+
 drop policy if exists "Members and admins view project milestones" on public.project_milestones;
-create policy "Members and admins view project milestones"
+drop policy if exists "Members and assigned sponsors view project milestones" on public.project_milestones;
+create policy "Members and assigned sponsors view project milestones"
   on public.project_milestones for select to authenticated
   using (
     public.is_platform_admin()
     or (
-      public.is_active_member()
+      public.current_profile_role() = 'member'
       and exists (
         select 1 from public.project_ideas p
         where p.id = project_id
           and (p.is_published or p.created_by = (select auth.uid()))
+      )
+    )
+    or (
+      public.is_active_sponsor()
+      and exists (
+        select 1 from public.sponsor_project_assignments spa
+        where spa.project_id = project_milestones.project_id and spa.sponsor_id = (select auth.uid())
       )
     )
   );
@@ -957,7 +1200,11 @@ create policy "Project owners and admins manage milestones"
 drop policy if exists "Pledgers and admins view pledges" on public.fundraising_pledges;
 create policy "Pledgers and admins view pledges"
   on public.fundraising_pledges for select to authenticated
-  using (public.is_platform_admin() or (created_by = (select auth.uid()) and public.is_active_member()));
+  using (
+    public.is_platform_admin()
+    or (created_by = (select auth.uid()) and public.current_profile_role() = 'member')
+    or (sponsor_id = (select auth.uid()) and public.is_active_sponsor())
+  );
 drop policy if exists "Members record their own project pledges" on public.fundraising_pledges;
 create policy "Members record their own project pledges"
   on public.fundraising_pledges for insert to authenticated
@@ -967,6 +1214,7 @@ create policy "Members record their own project pledges"
       public.is_platform_admin()
       or (
         created_by = (select auth.uid())
+        and sponsor_id is null
         and public.current_profile_role() = 'member'
         and status = 'pledged'
         and donor_email = (select email from public.profiles where id = (select auth.uid()))
@@ -975,6 +1223,20 @@ create policy "Members record their own project pledges"
           where p.id = project_id and p.is_published
         )
       )
+    )
+  );
+drop policy if exists "Assigned sponsors record their project pledges" on public.fundraising_pledges;
+create policy "Assigned sponsors record their project pledges"
+  on public.fundraising_pledges for insert to authenticated
+  with check (
+    sponsor_id = (select auth.uid())
+    and created_by = (select auth.uid())
+    and public.is_active_sponsor()
+    and status = 'pledged'
+    and donor_email = (select email from public.profiles where id = (select auth.uid()))
+    and exists (
+      select 1 from public.sponsor_project_assignments spa
+      where spa.project_id = fundraising_pledges.project_id and spa.sponsor_id = (select auth.uid())
     )
   );
 drop policy if exists "Admins manage fundraising pledges" on public.fundraising_pledges;
@@ -1044,6 +1306,18 @@ revoke all on public.project_milestones, public.fundraising_pledges, public.conv
   public.schema_migrations from public, anon, authenticated;
 grant select, insert, update, delete on public.project_milestones to authenticated;
 grant select, insert, update, delete on public.fundraising_pledges to authenticated;
+revoke all on public.sponsor_opportunities, public.sponsor_opportunity_applications,
+  public.sponsor_project_assignments from public, anon, authenticated;
+grant select on public.sponsor_opportunities to authenticated;
+grant insert (sponsor_id, title, organization, country, category, opportunity_type, budget_range, deadline, description)
+  on public.sponsor_opportunities to authenticated;
+grant update (title, organization, country, category, opportunity_type, budget_range, deadline, description, status, updated_at)
+  on public.sponsor_opportunities to authenticated;
+grant select on public.sponsor_opportunity_applications to authenticated;
+grant insert (opportunity_id, applicant_id, applicant_name, applicant_country, message)
+  on public.sponsor_opportunity_applications to authenticated;
+grant update (status, updated_at) on public.sponsor_opportunity_applications to authenticated;
+grant select, insert, delete on public.sponsor_project_assignments to authenticated;
 grant select on public.conversations to authenticated;
 grant select, update (last_read_at) on public.conversation_participants to authenticated;
 grant select, insert on public.messages to authenticated;
@@ -1053,8 +1327,11 @@ grant select on public.audit_logs to authenticated;
 revoke all on function public.current_profile_role() from public, anon;
 revoke all on function public.is_platform_admin() from public, anon;
 revoke all on function public.is_active_member() from public, anon;
+revoke all on function public.is_active_sponsor() from public, anon;
 revoke all on function public.is_conversation_participant(uuid) from public, anon;
 revoke all on function public.guard_project_publication() from public, anon, authenticated;
+revoke all on function public.set_sponsor_opportunity_owner() from public, anon, authenticated;
+revoke all on function public.set_sponsor_opportunity_applicant() from public, anon, authenticated;
 revoke all on function public.notify_project_application_changes() from public, anon, authenticated;
 revoke all on function public.capture_audit_log() from public, anon, authenticated;
 revoke all on function public.notify_conversation_message() from public, anon, authenticated;
@@ -1063,6 +1340,7 @@ revoke all on function public.notify_pledge_changes() from public, anon, authent
 grant execute on function public.current_profile_role() to authenticated;
 grant execute on function public.is_platform_admin() to authenticated;
 grant execute on function public.is_active_member() to authenticated;
+grant execute on function public.is_active_sponsor() to authenticated;
 grant execute on function public.is_conversation_participant(uuid) to authenticated;
 
 do $$
@@ -1075,6 +1353,6 @@ end;
 $$;
 -- Bootstrap the initial administrator with `npm run create-admin` after applying this schema.
 insert into public.schema_migrations (version)
-values ('20261201_platform_features'), ('20261201_profile_avatars')
+values ('20261201_platform_features'), ('20261201_profile_avatars'), ('20261201_sponsor_portal')
 on conflict (version) do nothing;
 notify pgrst, 'reload schema';

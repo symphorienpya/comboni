@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1F3864">
+  <link rel="icon" type="image/jpeg" href="/logo_comboni.jpeg">
+  <title>Sponsor management — Donors and Funding Opportunity</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/platform.css">
+  <script src="/site.js" defer></script>
+  <script src="/admin-sponsors.js" defer></script>
+</head>
+<body class="platform-page">
+  <header class="platform-header">
+    <a class="platform-brand" href="/"><img class="platform-brand-mark" src="/logo_comboni.jpeg" alt=""><span><strong>Donors and Funding Opportunity</strong><small>COMBONI MISSIONARIES</small></span></a>
+    <nav class="platform-nav" aria-label="Main navigation"><a href="/admin">Admin</a><a class="active" href="/admin/sponsors">Sponsors</a><a href="/projects">Projects</a><a href="/opportunities">Funding offers</a></nav>
+    <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
+  </header>
+  <main class="platform-main sponsor-admin-main" data-sponsor-admin>
+    <section class="sponsor-admin-hero">
+      <div><p class="platform-eyebrow">PARTNER OPERATIONS</p><h1>Sponsor management</h1><p>Create sponsor access, review funding offers, and connect partners to the projects they support.</p></div>
+      <a class="button button-outline" href="/admin">← Administrator workspace</a>
+    </section>
+
+    <p class="admin-message" data-admin-message role="status" hidden></p>
+
+    <section class="admin-section" id="sponsor-accounts">
+      <div class="admin-section-heading"><div><h2>Sponsor accounts</h2><p>Accounts are invitation-only and must change their temporary password at first sign-in.</p></div></div>
+      <form class="admin-form" id="sponsor-create-form">
+        <label><span>Contact name *</span><input name="full_name" maxlength="160" autocomplete="name" required></label>
+        <label><span>Organization *</span><input name="organization" maxlength="160" required></label>
+        <label><span>Email address *</span><input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+        <label><span>Country / region</span><input name="country" maxlength="100"></label>
+        <label><span>Temporary password *</span><input name="temporary_password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+        <label><span>Confirm temporary password *</span><input name="confirm_temporary_password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+        <div class="admin-form-actions"><button class="button button-primary" type="submit">Create sponsor account</button></div>
+      </form>
+      <div class="admin-table-wrap"><table class="admin-table">
+        <thead><tr><th>Organization</th><th>Contact</th><th>Email</th><th>Country</th><th>Status</th><th>Joined</th><th>Action</th></tr></thead>
+        <tbody>
+          <% sponsors.forEach(sponsor => { %>
+            <tr>
+              <td><strong><%= sponsor.organization || '—' %></strong></td><td><%= sponsor.full_name || '—' %></td><td><%= sponsor.email %></td><td><%= sponsor.country || '—' %></td>
+              <td><span class="member-status <%= sponsor.is_active ? '' : 'inactive' %>"><%= sponsor.is_active ? (sponsor.must_change_password ? 'Password change required' : 'Active') : 'Inactive' %></span></td>
+              <td><%= new Date(sponsor.created_at).toLocaleDateString('en') %></td>
+              <td><button class="button button-outline" type="button" data-toggle-sponsor="<%= sponsor.is_active ? 'deactivate' : 'activate' %>" data-sponsor-id="<%= sponsor.id %>"><%= sponsor.is_active ? 'Deactivate' : 'Reactivate' %></button></td>
+            </tr>
+          <% }) %>
+          <% if (!sponsors.length) { %><tr><td colspan="7">No sponsor accounts have been created yet.</td></tr><% } %>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="admin-section" id="opportunity-review">
+      <div class="admin-section-heading"><div><h2>Funding opportunity review</h2><p>Only opportunities approved here become visible to members.</p></div><span class="panel-count"><%= opportunities.filter(opportunity => opportunity.status === 'pending_review').length %> awaiting review</span></div>
+      <div class="admin-table-wrap"><table class="admin-table">
+        <thead><tr><th>Opportunity</th><th>Sponsor</th><th>Type / category</th><th>Deadline</th><th>Applications</th><th>Status</th><th>Review note</th><th>Actions</th></tr></thead>
+        <tbody>
+          <% opportunities.forEach(opportunity => { %>
+            <tr>
+              <td><strong><%= opportunity.title %></strong><small><%= opportunity.country %> · <%= opportunity.budget_range || 'Funding range not specified' %></small></td>
+              <td><%= opportunity.sponsor?.organization || opportunity.organization %><small><%= opportunity.sponsor?.email || '' %></small></td>
+              <td><%= opportunity.opportunity_type %><small><%= opportunity.category %></small></td>
+              <td><%= opportunity.deadline || 'Rolling' %></td>
+              <td><%= opportunity.application_count || 0 %></td>
+              <td><span class="status-pill <%= opportunity.status === 'published' ? 'approved' : opportunity.status === 'rejected' ? 'denied' : '' %>"><%= opportunity.status.replace('_', ' ') %></span></td>
+              <td><textarea class="sponsor-admin-note" maxlength="1000" data-review-note="<%= opportunity.id %>" aria-label="Review note for <%= opportunity.title %>" placeholder="Optional sponsor feedback"><%= opportunity.admin_note %></textarea></td>
+              <td><div class="table-actions">
+                <% if (opportunity.status !== 'published') { %><button class="button button-primary" type="button" data-review-opportunity="<%= opportunity.id %>" data-status="published">Approve</button><% } else { %><button class="button button-outline" type="button" data-review-opportunity="<%= opportunity.id %>" data-status="closed">Close</button><% } %>
+                <% if (opportunity.status !== 'rejected') { %><button class="button button-outline" type="button" data-review-opportunity="<%= opportunity.id %>" data-status="rejected">Reject</button><% } %>
+              </div></td>
+            </tr>
+          <% }) %>
+          <% if (!opportunities.length) { %><tr><td colspan="8">No sponsor-submitted opportunities yet.</td></tr><% } %>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="admin-section" id="project-assignments">
+      <div class="admin-section-heading"><div><h2>Assigned project portfolio</h2><p>Assign a sponsor to only the projects they should be able to track.</p></div></div>
+      <% if (!sponsors.some(sponsor => sponsor.is_active) || !projects.length) { %><p class="import-help">Create an active sponsor account and a project before adding an assignment.</p><% } %>
+      <form class="admin-form sponsor-assignment-form" id="sponsor-assignment-form">
+        <label><span>Sponsor *</span><select name="sponsor_id" required><option value="">Select sponsor</option><% sponsors.filter(sponsor => sponsor.is_active).forEach(sponsor => { %><option value="<%= sponsor.id %>"><%= sponsor.organization || sponsor.full_name %> · <%= sponsor.email %></option><% }) %></select></label>
+        <label><span>Project *</span><select name="project_id" required><option value="">Select project</option><% projects.forEach(project => { %><option value="<%= project.id %>"><%= project.title %> · <%= project.country %><%= project.is_published ? '' : ' · Draft' %></option><% }) %></select></label>
+        <label class="wide"><span>Internal note</span><input name="admin_note" maxlength="500" placeholder="Optional context for this sponsor assignment"></label>
+        <div class="admin-form-actions"><button class="button button-primary" type="submit">Assign project</button></div>
+      </form>
+      <div class="admin-table-wrap"><table class="admin-table">
+        <thead><tr><th>Sponsor</th><th>Project</th><th>Stage</th><th>Visibility</th><th>Assigned</th><th>Note</th><th>Action</th></tr></thead>
+        <tbody>
+          <% assignments.forEach(assignment => { %>
+            <tr><td><strong><%= assignment.sponsor.organization || assignment.sponsor.full_name %></strong><small><%= assignment.sponsor.email %></small></td><td><%= assignment.project.title %><small><%= assignment.project.country %></small></td><td><%= assignment.project.stage %></td><td><%= assignment.project.is_published ? 'Published' : 'Private assignment' %></td><td><%= new Date(assignment.created_at).toLocaleDateString('en') %></td><td><%= assignment.admin_note || '—' %></td><td><button class="button button-outline" type="button" data-remove-assignment data-sponsor-id="<%= assignment.sponsor_id %>" data-project-id="<%= assignment.project_id %>">Remove</button></td></tr>
+          <% }) %>
+          <% if (!assignments.length) { %><tr><td colspan="7">No project assignments have been made.</td></tr><% } %>
+        </tbody>
+      </table></div>
+    </section>
+  </main>
+  <footer class="platform-footer">Donors and Funding Opportunity · Sponsor administration</footer>
+</body>
+</html>

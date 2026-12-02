@@ -201,7 +201,7 @@ function requireUser(req, res, next) {
       console.error('Unable to verify member account:', profileError.message);
       return res.status(503).send('We could not verify your account. Please try again.');
     }
-    if (!profile || !profile.is_active || !['admin', 'member'].includes(profile.role)) {
+    if (!profile || !profile.is_active || !['admin', 'member', 'sponsor'].includes(profile.role)) {
       return req.session.destroy(() => {
         res.clearCookie('comboni.sid');
         res.status(403).send('This account is inactive or is not authorized to use this platform.');
@@ -450,6 +450,41 @@ function isValidDateOnly(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function sponsorOpportunityPayload(input, organization) {
+  const body = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const text = (value) => typeof value === 'string' ? value.trim() : '';
+  const title = text(body.title);
+  const country = text(body.country);
+  const category = text(body.category);
+  const opportunityType = text(body.opportunity_type);
+  const budgetRange = text(body.budget_range);
+  const description = text(body.description);
+  const deadlineInput = text(body.deadline);
+  const allowedTypes = ['Grant', 'Partnership', 'Fellowship', 'Award', 'Emergency support', 'Other'];
+  const allowedCategories = ['Development', 'Education', 'Health', 'Pastoral', 'Emergency', 'Environment', 'Other'];
+
+  if (title.length < 3 || title.length > 180) throw new Error('Opportunity title must be between 3 and 180 characters.');
+  if (!organization || organization.length > 160) throw new Error('Set your organization in your sponsor profile before submitting an opportunity.');
+  if (!country || country.length > 100) throw new Error('Enter a country or region with at most 100 characters.');
+  if (!allowedCategories.includes(category)) throw new Error('Choose a valid funding category.');
+  if (!allowedTypes.includes(opportunityType)) throw new Error('Choose a valid opportunity type.');
+  if (budgetRange.length > 100) throw new Error('Funding range must be 100 characters or fewer.');
+  if (description.length < 20 || description.length > 4000) {
+    throw new Error('Opportunity details must be between 20 and 4,000 characters.');
+  }
+  if (deadlineInput && !isValidDateOnly(deadlineInput)) throw new Error('Enter a valid deadline.');
+  return {
+    title,
+    organization,
+    country,
+    category,
+    opportunity_type: opportunityType,
+    budget_range: budgetRange,
+    deadline: deadlineInput || null,
+    description
+  };
 }
 
 async function loadProjectBoard(req) {
@@ -822,6 +857,7 @@ async function loadLiveCampaignAds(req) {
 }
 
 app.get('/', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   const [records, favouriteIds, campaigns] = await Promise.all([
     loadRecords(req),
     loadFavouriteIds(req),
@@ -875,6 +911,7 @@ app.get('/login', (req, res) => {
 
 app.get('/dashboard', requireUser, asyncRoute(async (req, res) => {
   if (req.session.user.role === 'admin') return res.redirect('/admin/dashboard');
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   res.set('Cache-Control', 'no-store');
   const campaigns = await loadLiveCampaignAds(req);
   res.render('user-dashboard', {
@@ -882,6 +919,116 @@ app.get('/dashboard', requireUser, asyncRoute(async (req, res) => {
     campaignAds: campaigns.campaignAds,
     campaignAdsAvailable: campaigns.available
   });
+}));
+
+app.get('/sponsor/dashboard', requireRole('sponsor'), (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.render('sponsor-dashboard', { user: req.session.user });
+});
+
+app.get('/api/sponsor/dashboard', requireRole('sponsor'), asyncRoute(async (req, res) => {
+  const [opportunitiesResult, applicationsResult, assignmentsResult] = await Promise.all([
+    db(req).from('sponsor_opportunities').select('*').order('created_at', { ascending: false }),
+    db(req).from('sponsor_opportunity_applications').select('*').order('created_at', { ascending: false }),
+    db(req).from('sponsor_project_assignments').select('project_id,admin_note,created_at')
+      .eq('sponsor_id', req.session.user.id).order('created_at', { ascending: false })
+  ]);
+  if (opportunitiesResult.error) throw new Error(`Unable to load your funding opportunities: ${opportunitiesResult.error.message}`);
+  if (applicationsResult.error) throw new Error(`Unable to load opportunity applications: ${applicationsResult.error.message}`);
+  if (assignmentsResult.error) throw new Error(`Unable to load your project assignments: ${assignmentsResult.error.message}`);
+
+  const assignments = assignmentsResult.data || [];
+  const projectIds = assignments.map((assignment) => assignment.project_id);
+  const [projectsResult, milestonesResult, pledgesResult] = await Promise.all([
+    projectIds.length
+      ? db(req).from('project_ideas')
+        .select('id,title,description,country,sector,stage,is_published,created_at,updated_at')
+        .in('id', projectIds)
+      : Promise.resolve({ data: [], error: null }),
+    projectIds.length
+      ? db(req).from('project_milestones').select('*').in('project_id', projectIds).order('position')
+      : Promise.resolve({ data: [], error: null }),
+    db(req).from('fundraising_pledges')
+      .select('id,project_id,amount,currency,status,note,created_at')
+      .eq('sponsor_id', req.session.user.id)
+      .order('created_at', { ascending: false })
+  ]);
+  if (projectsResult.error) throw new Error(`Unable to load assigned projects: ${projectsResult.error.message}`);
+  if (milestonesResult.error) throw new Error(`Unable to load project milestones: ${milestonesResult.error.message}`);
+  if (pledgesResult.error) throw new Error(`Unable to load your project funding: ${pledgesResult.error.message}`);
+
+  const assignmentsByProject = new Map(assignments.map((assignment) => [assignment.project_id, assignment]));
+  const projects = (projectsResult.data || []).map((project) => ({
+    ...project,
+    assignment: assignmentsByProject.get(project.id),
+    milestones: (milestonesResult.data || []).filter((milestone) => milestone.project_id === project.id),
+    pledges: (pledgesResult.data || []).filter((pledge) => pledge.project_id === project.id)
+  }));
+  const applicationCounts = new Map();
+  (applicationsResult.data || []).forEach((application) => {
+    applicationCounts.set(application.opportunity_id, (applicationCounts.get(application.opportunity_id) || 0) + 1);
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    opportunities: (opportunitiesResult.data || []).map((opportunity) => ({
+      ...opportunity,
+      application_count: applicationCounts.get(opportunity.id) || 0
+    })),
+    applications: applicationsResult.data || [],
+    projects
+  });
+}));
+
+app.post('/api/sponsor/opportunities', requireRole('sponsor'), asyncRoute(async (req, res) => {
+  let opportunity;
+  try {
+    opportunity = sponsorOpportunityPayload(req.body, req.session.user.organization || '');
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  const { data, error } = await db(req).from('sponsor_opportunities').insert({
+    ...opportunity,
+    sponsor_id: req.session.user.id
+  }).select('*').single();
+  if (error) return res.status(error.code === '42501' ? 403 : 400).json({ error: error.message });
+  broadcastLiveUpdate('sponsors');
+  res.status(201).json({ opportunity: data });
+}));
+
+app.patch('/api/sponsor/opportunities/:id', requireRole('sponsor'), asyncRoute(async (req, res) => {
+  let opportunity;
+  try {
+    opportunity = sponsorOpportunityPayload(req.body, req.session.user.organization || '');
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  const { data, error } = await db(req).from('sponsor_opportunities').update({
+    ...opportunity,
+    status: 'pending_review',
+    updated_at: new Date().toISOString()
+  }).eq('id', req.params.id)
+    .eq('sponsor_id', req.session.user.id)
+    .in('status', ['pending_review', 'rejected'])
+    .select('*').maybeSingle();
+  if (error) return res.status(error.code === '42501' ? 403 : 400).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: 'Opportunity not found or no longer editable.' });
+  broadcastLiveUpdate('sponsors');
+  res.json({ opportunity: data });
+}));
+
+app.patch('/api/sponsor/opportunity-applications/:id', requireRole('sponsor'), asyncRoute(async (req, res) => {
+  const status = req.body?.status;
+  if (!['received', 'reviewing', 'shortlisted', 'declined', 'awarded'].includes(status)) {
+    return res.status(400).json({ error: 'Choose a valid application status.' });
+  }
+  const { data, error } = await db(req).from('sponsor_opportunity_applications').update({
+    status,
+    updated_at: new Date().toISOString()
+  }).eq('id', req.params.id).select('id,opportunity_id,status,updated_at').maybeSingle();
+  if (error) return res.status(error.code === '42501' ? 403 : 400).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: 'Application not found.' });
+  broadcastLiveUpdate('sponsors');
+  res.json({ application: data });
 }));
 
 app.get('/profile', requireUser, asyncRoute(async (req, res) => {
@@ -899,7 +1046,7 @@ app.get('/profile', requireUser, asyncRoute(async (req, res) => {
   res.render('profile', { user: req.session.user, avatarUrl });
 }));
 
-app.post('/api/profile/avatar', requireRole('member', 'admin'), handleAvatarUpload, asyncRoute(async (req, res) => {
+app.post('/api/profile/avatar', requireRole('member', 'admin', 'sponsor'), handleAvatarUpload, asyncRoute(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Choose a JPEG, PNG, or WebP profile picture.' });
   if (!adminClient) return res.status(503).json({ error: 'Profile picture uploads require the Supabase service-role key.' });
   const format = getAvatarFormat(req.file.buffer);
@@ -957,7 +1104,7 @@ app.post('/api/profile/avatar', requireRole('member', 'admin'), handleAvatarUplo
   });
 }));
 
-app.delete('/api/profile/avatar', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.delete('/api/profile/avatar', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   if (!adminClient) return res.status(503).json({ error: 'Profile picture removal requires the Supabase service-role key.' });
   const previousPath = req.session.user.avatar_path;
   if (!previousPath) return res.json({ deleted: false });
@@ -983,6 +1130,7 @@ app.delete('/api/profile/avatar', requireRole('member', 'admin'), asyncRoute(asy
 }));
 
 app.get('/messages', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   if (!adminClient) return res.status(503).send('Messaging requires the Supabase service-role key.');
   const [profilesResult, projectsResult] = await Promise.all([
     adminClient.from('profiles').select('id,full_name,email,role').eq('is_active', true),
@@ -1000,6 +1148,7 @@ app.get('/messages', requireUser, asyncRoute(async (req, res) => {
 }));
 
 app.get('/fundraising', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   const [projectResult, pledgeResult] = await Promise.all([
     db(req).from('project_ideas').select('id,title,is_published,created_by').order('title'),
     db(req).from('fundraising_pledges').select('*').order('created_at', { ascending: false })
@@ -1034,7 +1183,58 @@ app.get('/fundraising', requireUser, asyncRoute(async (req, res) => {
   });
 }));
 
+app.get('/opportunities', requireRole('member', 'admin'), (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.render('opportunities', { user: req.session.user });
+});
+
+app.get('/api/opportunities', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+  const [opportunitiesResult, applicationsResult] = await Promise.all([
+    db(req).from('sponsor_opportunities')
+      .select('id,title,organization,country,category,opportunity_type,budget_range,deadline,description,status,created_at')
+      .eq('status', 'published')
+      .order('deadline', { ascending: true, nullsFirst: false }),
+    db(req).from('sponsor_opportunity_applications').select('id,opportunity_id,status,created_at')
+      .eq('applicant_id', req.session.user.id)
+  ]);
+  if (opportunitiesResult.error) return res.status(400).json({ error: opportunitiesResult.error.message });
+  if (applicationsResult.error) return res.status(400).json({ error: applicationsResult.error.message });
+  const applicationByOpportunity = new Map((applicationsResult.data || [])
+    .map((application) => [application.opportunity_id, application]));
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    opportunities: (opportunitiesResult.data || []).map((opportunity) => ({
+      ...opportunity,
+      application: applicationByOpportunity.get(opportunity.id) || null
+    }))
+  });
+}));
+
+app.post('/api/opportunities/:id/applications', requireRole('member'), asyncRoute(async (req, res) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (message.length > 2000) return res.status(400).json({ error: 'Your message must be 2,000 characters or fewer.' });
+  const { data: opportunity, error: opportunityError } = await db(req).from('sponsor_opportunities')
+    .select('id,status,deadline').eq('id', req.params.id).maybeSingle();
+  if (opportunityError) return res.status(400).json({ error: opportunityError.message });
+  if (!opportunity || opportunity.status !== 'published'
+    || (opportunity.deadline && opportunity.deadline < new Date().toISOString().slice(0, 10))) {
+    return res.status(404).json({ error: 'This funding opportunity is no longer open for applications.' });
+  }
+  const { data, error } = await db(req).from('sponsor_opportunity_applications').insert({
+    opportunity_id: opportunity.id,
+    applicant_id: req.session.user.id,
+    applicant_name: req.session.user.full_name || req.session.user.email,
+    applicant_country: req.session.user.country || '',
+    message
+  }).select('id,opportunity_id,status,created_at').single();
+  if (error?.code === '23505') return res.status(409).json({ error: 'You have already applied to this opportunity.' });
+  if (error) return res.status(error.code === '42501' ? 403 : 400).json({ error: error.message });
+  broadcastLiveUpdate('sponsors');
+  res.status(201).json({ application: data });
+}));
+
 app.get('/funding', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   const [allRecords, favouriteIds] = await Promise.all([
     loadRecords(req),
     loadFavouriteIds(req)
@@ -1060,6 +1260,7 @@ app.get('/funding', requireUser, asyncRoute(async (req, res) => {
 }));
 
 app.get('/favourites', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   const [records, favouriteIds] = await Promise.all([
     loadRecords(req),
     loadFavouriteIds(req)
@@ -1073,6 +1274,7 @@ app.get('/favourites', requireUser, asyncRoute(async (req, res) => {
 }));
 
 app.get('/deadlines', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   const records = await loadRecords(req);
   const todayKey = new Date().toISOString().slice(0, 10);
   const deadlines = records
@@ -1097,6 +1299,7 @@ app.get('/deadlines', requireUser, asyncRoute(async (req, res) => {
 }));
 
 app.get('/projects', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   const [board, records, donorResult] = await Promise.all([
     loadProjectBoard(req),
     loadRecords(req),
@@ -1173,6 +1376,7 @@ app.get('/projects', requireUser, asyncRoute(async (req, res) => {
 }));
 
 app.get('/records/:id', requireUser, asyncRoute(async (req, res) => {
+  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   const { data: record, error } = await db(req).from('records')
     .select('*')
     .eq('id', req.params.id)
@@ -1203,6 +1407,46 @@ app.get('/records/:id', requireUser, asyncRoute(async (req, res) => {
     similar: related,
     isFavourite: Boolean(favouriteResult.data),
     privateNote: noteResult.data?.note || ''
+  });
+}));
+
+app.get('/admin/sponsors', requireRole('admin'), asyncRoute(async (req, res) => {
+  const [sponsorResult, opportunitiesResult, projectsResult, assignmentsResult, sponsorApplicationsResult] = await Promise.all([
+    db(req).from('profiles').select('id,email,full_name,organization,country,is_active,must_change_password,created_at')
+      .eq('role', 'sponsor').order('created_at', { ascending: false }),
+    db(req).from('sponsor_opportunities').select('*').order('created_at', { ascending: false }),
+    db(req).from('project_ideas').select('id,title,country,stage,is_published').order('title'),
+    db(req).from('sponsor_project_assignments').select('sponsor_id,project_id,admin_note,created_at')
+      .order('created_at', { ascending: false }),
+    db(req).from('sponsor_opportunity_applications').select('opportunity_id')
+  ]);
+  if (sponsorResult.error) throw new Error(`Unable to load sponsor accounts: ${sponsorResult.error.message}`);
+  if (opportunitiesResult.error) throw new Error(`Unable to load sponsor opportunities: ${opportunitiesResult.error.message}`);
+  if (projectsResult.error) throw new Error(`Unable to load projects for sponsor assignments: ${projectsResult.error.message}`);
+  if (assignmentsResult.error) throw new Error(`Unable to load sponsor project assignments: ${assignmentsResult.error.message}`);
+  if (sponsorApplicationsResult.error) throw new Error(`Unable to load sponsor applications: ${sponsorApplicationsResult.error.message}`);
+
+  const sponsorsById = new Map((sponsorResult.data || []).map((sponsor) => [sponsor.id, sponsor]));
+  const projectsById = new Map((projectsResult.data || []).map((project) => [project.id, project]));
+  const applicationCounts = new Map();
+  (sponsorApplicationsResult.data || []).forEach(({ opportunity_id: opportunityId }) => {
+    applicationCounts.set(opportunityId, (applicationCounts.get(opportunityId) || 0) + 1);
+  });
+  res.set('Cache-Control', 'no-store');
+  res.render('admin-sponsors', {
+    user: req.session.user,
+    sponsors: sponsorResult.data || [],
+    opportunities: (opportunitiesResult.data || []).map((opportunity) => ({
+      ...opportunity,
+      sponsor: sponsorsById.get(opportunity.sponsor_id),
+      application_count: applicationCounts.get(opportunity.id) || 0
+    })),
+    projects: projectsResult.data || [],
+    assignments: (assignmentsResult.data || []).map((assignment) => ({
+      ...assignment,
+      sponsor: sponsorsById.get(assignment.sponsor_id),
+      project: projectsById.get(assignment.project_id)
+    })).filter((assignment) => assignment.sponsor && assignment.project)
   });
 }));
 
@@ -1388,7 +1632,7 @@ app.post('/api/auth/login', requireSupabase, asyncRoute(async (req, res) => {
     console.error('Unable to load account profile:', profileError.message);
     return res.status(503).json({ error: 'Your account could not be verified. Please try again.' });
   }
-  if (!profile || !profile.is_active || !['admin', 'member'].includes(profile.role)) {
+  if (!profile || !profile.is_active || !['admin', 'member', 'sponsor'].includes(profile.role)) {
     await client.auth.signOut();
     return res.status(403).json({ error: 'Your account is not active or is not authorized to use this platform.' });
   }
@@ -1407,7 +1651,8 @@ app.post('/api/auth/login', requireSupabase, asyncRoute(async (req, res) => {
       }
       const redirect = profile.must_change_password
         ? '/login?password=change'
-        : profile.role === 'admin' ? '/admin/dashboard' : '/dashboard';
+        : profile.role === 'admin' ? '/admin/dashboard'
+          : profile.role === 'sponsor' ? '/sponsor/dashboard' : '/dashboard';
       res.json({ user: profile, redirect });
     });
   });
@@ -1664,7 +1909,7 @@ app.patch('/api/admin/project-applications/:id', requireRole('admin'), asyncRout
   res.json({ application: data });
 }));
 
-app.get('/api/notifications', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.get('/api/notifications', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const { data, error } = await db(req).from('notifications')
     .select('id,title,message,kind,related_id,href,project_application_id,is_read,created_at')
@@ -1675,7 +1920,7 @@ app.get('/api/notifications', requireRole('member', 'admin'), asyncRoute(async (
   res.json({ notifications: data || [] });
 }));
 
-app.patch('/api/notifications/:id/read', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.patch('/api/notifications/:id/read', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   const { data, error } = await db(req).from('notifications')
     .update({ is_read: true })
     .eq('id', req.params.id)
@@ -1687,7 +1932,7 @@ app.patch('/api/notifications/:id/read', requireRole('member', 'admin'), asyncRo
   res.json({ notification: data });
 }));
 
-app.patch('/api/profile', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.patch('/api/profile', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   const body = req.body || {};
   if (['full_name', 'organization', 'country', 'timezone'].some((field) =>
     body[field] !== undefined && typeof body[field] !== 'string')) {
@@ -1895,7 +2140,7 @@ app.get('/api/pledges', requireRole('member', 'admin'), asyncRoute(async (req, r
   })) });
 }));
 
-app.post('/api/pledges', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.post('/api/pledges', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   const body = req.body || {};
   if ((body.note !== undefined && typeof body.note !== 'string')
     || (req.session.user.role === 'admin'
@@ -1917,13 +2162,22 @@ app.post('/api/pledges', requireRole('member', 'admin'), asyncRoute(async (req, 
   const { data: project, error: projectError } = await db(req).from('project_ideas')
     .select('id,is_published').eq('id', body.project_id).maybeSingle();
   if (projectError) return res.status(400).json({ error: projectError.message });
-  if (!project || (req.session.user.role !== 'admin' && !project.is_published)) {
+  const isAdmin = req.session.user.role === 'admin';
+  const isSponsor = req.session.user.role === 'sponsor';
+  if (!project || (!isAdmin && !isSponsor && !project.is_published)) {
     return res.status(404).json({ error: 'Choose a project available for fundraising.' });
   }
+  if (isSponsor) {
+    const { data: assignment, error: assignmentError } = await db(req).from('sponsor_project_assignments')
+      .select('project_id').eq('project_id', project.id).eq('sponsor_id', req.session.user.id).maybeSingle();
+    if (assignmentError) return res.status(400).json({ error: assignmentError.message });
+    if (!assignment) return res.status(404).json({ error: 'You can only record funding for projects assigned to your sponsor account.' });
+  }
 
-  const isAdmin = req.session.user.role === 'admin';
   const donorName = isAdmin && typeof body.donor_name === 'string'
-    ? body.donor_name.trim() : req.session.user.full_name || req.session.user.email;
+    ? body.donor_name.trim() : isSponsor
+      ? req.session.user.organization || req.session.user.full_name || req.session.user.email
+      : req.session.user.full_name || req.session.user.email;
   const donorEmail = isAdmin && typeof body.donor_email === 'string'
     ? body.donor_email.trim().toLowerCase() : req.session.user.email;
   if (!donorName || donorName.length > 160 || donorEmail.length > 254
@@ -1938,6 +2192,7 @@ app.post('/api/pledges', requireRole('member', 'admin'), asyncRoute(async (req, 
   const { data, error } = await db(req).from('fundraising_pledges').insert({
     project_id: project.id,
     created_by: req.session.user.id,
+    sponsor_id: isSponsor ? req.session.user.id : null,
     donor_name: donorName,
     donor_email: donorEmail,
     amount,
@@ -2265,7 +2520,7 @@ app.get('/api/campaign-ads/events', requireRole('member', 'admin'), (req, res) =
   });
 });
 
-app.get('/api/live/events', requireRole('member', 'admin'), (req, res) => {
+app.get('/api/live/events', requireRole('member', 'admin', 'sponsor'), (req, res) => {
   req.session.save((error) => {
     if (error) {
       console.error('Unable to save session for live updates:', error.message);
@@ -2289,6 +2544,134 @@ app.get('/api/live/events', requireRole('member', 'admin'), (req, res) => {
     });
   });
 });
+
+app.post('/api/admin/sponsors', requireRole('admin'), asyncRoute(async (req, res) => {
+  if (!adminClient) return res.status(503).json({ error: 'Set SUPABASE_SERVICE_ROLE_KEY to create sponsor accounts.' });
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return res.status(400).json({ error: 'Enter a valid email address.' });
+  }
+  const fullName = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : '';
+  const organization = typeof req.body?.organization === 'string' ? req.body.organization.trim() : '';
+  const country = typeof req.body?.country === 'string' ? req.body.country.trim() : '';
+  const temporaryPassword = typeof req.body?.temporary_password === 'string' ? req.body.temporary_password : '';
+  if (!fullName || fullName.length > 160) return res.status(400).json({ error: 'Enter a name with at most 160 characters.' });
+  if (!organization || organization.length > 160) return res.status(400).json({ error: 'Enter an organization with at most 160 characters.' });
+  if (country.length > 100) return res.status(400).json({ error: 'Country must be 100 characters or fewer.' });
+  if (temporaryPassword.length < 12 || temporaryPassword.length > 128) {
+    return res.status(400).json({ error: 'Temporary passwords must be between 12 and 128 characters.' });
+  }
+  if (temporaryPassword !== req.body?.confirm_temporary_password) {
+    return res.status(400).json({ error: 'Temporary passwords do not match.' });
+  }
+  const { data, error } = await adminClient.auth.admin.createUser({
+    email,
+    password: temporaryPassword,
+    email_confirm: true,
+    user_metadata: { full_name: fullName },
+    app_metadata: { comboni_admin_created_sponsor: true }
+  });
+  if (error) return res.status(400).json({ error: error.message });
+  const { error: profileError } = await adminClient.from('profiles').upsert({
+    id: data.user.id,
+    email,
+    full_name: fullName,
+    organization,
+    country: country || null,
+    role: 'sponsor',
+    is_active: true,
+    must_change_password: true
+  }, { onConflict: 'id' });
+  if (profileError) {
+    const { error: cleanupError } = await adminClient.auth.admin.deleteUser(data.user.id);
+    if (cleanupError) console.error('Unable to clean up sponsor after profile setup failed:', cleanupError.message);
+    console.error('Unable to initialize new sponsor profile:', profileError.message);
+    return res.status(500).json({ error: 'The sponsor account could not be activated. Please try again or contact the administrator.' });
+  }
+  const auditWarning = await writeAuditEvent(req.session.user.id, 'sponsor_created', 'profile', data.user.id);
+  broadcastLiveUpdate('sponsors');
+  res.status(201).json({
+    message: `Sponsor account created for ${email}. Share the temporary password securely; it must be changed at first sign-in.`,
+    ...(auditWarning ? { warning: auditWarning } : {})
+  });
+}));
+
+app.patch('/api/admin/sponsors/:id', requireRole('admin'), asyncRoute(async (req, res) => {
+  const isActive = req.body?.is_active;
+  if (typeof isActive !== 'boolean') return res.status(400).json({ error: 'Choose an active or inactive state.' });
+  if (req.params.id === req.session.user.id && !isActive) return res.status(400).json({ error: 'You cannot deactivate your own account.' });
+  if (!adminClient) return res.status(503).json({ error: 'Set SUPABASE_SERVICE_ROLE_KEY to manage sponsor accounts.' });
+  const { data, error } = await adminClient.from('profiles').update({ is_active: isActive })
+    .eq('id', req.params.id).eq('role', 'sponsor').select('id,email,is_active').maybeSingle();
+  if (error) return res.status(400).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: 'Sponsor not found.' });
+  const auditWarning = await writeAuditEvent(req.session.user.id, isActive ? 'sponsor_activated' : 'sponsor_deactivated', 'profile', data.id);
+  broadcastLiveUpdate('sponsors');
+  res.json({ sponsor: data, ...(auditWarning ? { warning: auditWarning } : {}) });
+}));
+
+app.patch('/api/admin/sponsor-opportunities/:id/review', requireRole('admin'), asyncRoute(async (req, res) => {
+  const status = req.body?.status;
+  const adminNote = typeof req.body?.admin_note === 'string' ? req.body.admin_note.trim() : '';
+  if (!['published', 'rejected', 'closed'].includes(status)) {
+    return res.status(400).json({ error: 'Choose publish, reject, or close for this opportunity.' });
+  }
+  if (adminNote.length > 1000) return res.status(400).json({ error: 'Review notes must be 1,000 characters or fewer.' });
+  if (!adminClient) return res.status(503).json({ error: 'Set SUPABASE_SERVICE_ROLE_KEY to review sponsor opportunities.' });
+  const { data, error } = await adminClient.from('sponsor_opportunities').update({
+    status,
+    admin_note: status === 'published' ? '' : adminNote,
+    reviewed_by: req.session.user.id,
+    reviewed_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  }).eq('id', req.params.id).select('id,sponsor_id,status,admin_note,updated_at').maybeSingle();
+  if (error) return res.status(400).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: 'Opportunity not found.' });
+  const auditWarning = await writeAuditEvent(req.session.user.id, `sponsor_opportunity_${status}`, 'sponsor_opportunity', data.id);
+  broadcastLiveUpdate('sponsors');
+  res.json({ opportunity: data, ...(auditWarning ? { warning: auditWarning } : {}) });
+}));
+
+app.post('/api/admin/sponsor-assignments', requireRole('admin'), asyncRoute(async (req, res) => {
+  const sponsorId = typeof req.body?.sponsor_id === 'string' ? req.body.sponsor_id : '';
+  const projectId = typeof req.body?.project_id === 'string' ? req.body.project_id : '';
+  const adminNote = typeof req.body?.admin_note === 'string' ? req.body.admin_note.trim() : '';
+  if (!sponsorId || !projectId) return res.status(400).json({ error: 'Choose both a sponsor and a project.' });
+  if (adminNote.length > 500) return res.status(400).json({ error: 'Assignment notes must be 500 characters or fewer.' });
+  if (!adminClient) return res.status(503).json({ error: 'Set SUPABASE_SERVICE_ROLE_KEY to manage project assignments.' });
+  const [sponsorResult, projectResult] = await Promise.all([
+    adminClient.from('profiles').select('id').eq('id', sponsorId).eq('role', 'sponsor').eq('is_active', true).maybeSingle(),
+    adminClient.from('project_ideas').select('id').eq('id', projectId).maybeSingle()
+  ]);
+  if (sponsorResult.error) return res.status(400).json({ error: sponsorResult.error.message });
+  if (projectResult.error) return res.status(400).json({ error: projectResult.error.message });
+  if (!sponsorResult.data) return res.status(404).json({ error: 'Active sponsor not found.' });
+  if (!projectResult.data) return res.status(404).json({ error: 'Project not found.' });
+  const { data, error } = await adminClient.from('sponsor_project_assignments').upsert({
+    sponsor_id: sponsorId,
+    project_id: projectId,
+    assigned_by: req.session.user.id,
+    admin_note: adminNote
+  }, { onConflict: 'sponsor_id,project_id' }).select('*').single();
+  if (error) return res.status(400).json({ error: error.message });
+  const auditWarning = await writeAuditEvent(req.session.user.id, 'sponsor_project_assigned', 'project', projectId);
+  broadcastLiveUpdate('sponsors');
+  broadcastLiveUpdate('projects');
+  res.status(201).json({ assignment: data, ...(auditWarning ? { warning: auditWarning } : {}) });
+}));
+
+app.delete('/api/admin/sponsor-assignments/:sponsorId/:projectId', requireRole('admin'), asyncRoute(async (req, res) => {
+  if (!adminClient) return res.status(503).json({ error: 'Set SUPABASE_SERVICE_ROLE_KEY to manage project assignments.' });
+  const { data, error } = await adminClient.from('sponsor_project_assignments').delete()
+    .eq('sponsor_id', req.params.sponsorId).eq('project_id', req.params.projectId)
+    .select('sponsor_id,project_id').maybeSingle();
+  if (error) return res.status(400).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: 'Project assignment not found.' });
+  const auditWarning = await writeAuditEvent(req.session.user.id, 'sponsor_project_unassigned', 'project', data.project_id);
+  broadcastLiveUpdate('sponsors');
+  broadcastLiveUpdate('projects');
+  res.json({ removed: true, ...(auditWarning ? { warning: auditWarning } : {}) });
+}));
 
 app.post('/api/admin/members/invite', requireRole('admin'), asyncRoute(async (req, res) => {
   if (!adminClient) return res.status(503).json({ error: 'Set SUPABASE_SERVICE_ROLE_KEY to invite members.' });
@@ -2409,10 +2792,19 @@ app.use((error, req, res, next) => {
 
 let realtimeChannel = null;
 let realtimeReconnectTimer = null;
+let realtimeStableTimer = null;
 let realtimeRetryAttempt = 0;
+const realtimeStableDuration = 60000;
+
+function clearRealtimeStableTimer() {
+  if (!realtimeStableTimer) return;
+  clearTimeout(realtimeStableTimer);
+  realtimeStableTimer = null;
+}
 
 function scheduleRealtimeReconnect(status, error) {
   setCampaignAdsRealtimeConnected(false);
+  clearRealtimeStableTimer();
   if (realtimeReconnectTimer) return;
   const delay = Math.min(30000, 1000 * (2 ** Math.min(realtimeRetryAttempt, 5)));
   realtimeRetryAttempt += 1;
@@ -2462,6 +2854,16 @@ function connectRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'fundraising_pledges' }, () => {
       broadcastLiveUpdate('pledges');
     })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sponsor_opportunities' }, () => {
+      broadcastLiveUpdate('sponsors');
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sponsor_opportunity_applications' }, () => {
+      broadcastLiveUpdate('sponsors');
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sponsor_project_assignments' }, () => {
+      broadcastLiveUpdate('sponsors');
+      broadcastLiveUpdate('projects');
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
       broadcastLiveUpdate('messages');
     });
@@ -2469,8 +2871,12 @@ function connectRealtime() {
   channel.subscribe((status, error) => {
     if (channel !== realtimeChannel) return;
     if (status === 'SUBSCRIBED') {
-      realtimeRetryAttempt = 0;
       setCampaignAdsRealtimeConnected(true);
+      clearRealtimeStableTimer();
+      realtimeStableTimer = setTimeout(() => {
+        realtimeStableTimer = null;
+        if (channel === realtimeChannel) realtimeRetryAttempt = 0;
+      }, realtimeStableDuration);
     } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
       scheduleRealtimeReconnect(status, error);
     }

@@ -17,9 +17,11 @@
   <header class="platform-header">
     <a class="platform-brand" href="/"><img class="platform-brand-mark" src="/logo_comboni.jpeg" alt=""><span><strong>Donors and Funding Opportunity</strong><small>COMBONI MISSIONARIES</small></span></a>
     <nav class="platform-nav" aria-label="Main navigation">
-      <a href="/">Home</a><a href="/funding">Find funding</a><a href="/projects">Projects</a>
-      <a href="/fundraising">Fundraising</a><a href="/messages">Messages</a><a class="active" href="/profile">Profile</a>
-      <% if (user.role === 'admin') { %><a href="/admin">Admin</a><% } %>
+      <% if (user.role === 'sponsor') { %><a href="/sponsor/dashboard">Sponsor dashboard</a><a class="active" href="/profile">Profile</a><% } else { %>
+        <a href="/">Home</a><a href="/funding">Find funding</a><a href="/opportunities">Funding offers</a><a href="/projects">Projects</a>
+        <a href="/fundraising">Fundraising</a><a href="/messages">Messages</a><a class="active" href="/profile">Profile</a>
+        <% if (user.role === 'admin') { %><a href="/admin">Admin</a><% } %>
+      <% } %>
     </nav>
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
