@@ -31,7 +31,7 @@
   function dateLabel(value) {
     if (!value) return 'Rolling deadline';
     const date = new Date(`${value}T00:00:00`);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
   function isExpired(deadline) {

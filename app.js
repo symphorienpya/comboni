@@ -856,12 +856,169 @@ async function loadLiveCampaignAds(req) {
   return { campaignAds: data || [], available: true };
 }
 
-app.get('/', requireUser, asyncRoute(async (req, res) => {
+async function loadHomePortfolio(req) {
+  const [projectsResult, opportunitiesResult] = await Promise.all([
+    db(req).from('project_ideas')
+      .select('id,title,country,sector,stage,description,budget_usd,updated_at')
+      .eq('is_published', true)
+      .order('updated_at', { ascending: false, nullsFirst: false })
+      .limit(6),
+    db(req).from('sponsor_opportunities')
+      .select('id,title,organization,country,category,opportunity_type,budget_range,deadline,description,created_at')
+      .eq('status', 'published')
+      .order('deadline', { ascending: true, nullsFirst: false })
+      .limit(6)
+  ]);
+  if (projectsResult.error) throw new Error(`Unable to load home projects: ${projectsResult.error.message}`);
+  if (opportunitiesResult.error) throw new Error(`Unable to load home funding opportunities: ${opportunitiesResult.error.message}`);
+  return {
+    projects: projectsResult.data || [],
+    fundingOpportunities: opportunitiesResult.data || []
+  };
+}
+
+async function loadPublicHomePortfolio() {
+  if (!adminClient) throw new Error('The public project dashboard requires a configured Supabase service-role key.');
+  const [projectsResult, opportunitiesResult] = await Promise.all([
+    adminClient.from('project_ideas')
+      .select('title,country,sector,stage,primary_category,description,budget_usd,beneficiaries,updated_at', { count: 'exact' })
+      .eq('is_published', true)
+      .order('updated_at', { ascending: false, nullsFirst: false })
+      .limit(6),
+    adminClient.from('sponsor_opportunities')
+      .select('id,title,organization,country,category,opportunity_type,budget_range,deadline,description,created_at', { count: 'exact' })
+      .eq('status', 'published')
+      .order('deadline', { ascending: true, nullsFirst: false })
+      .limit(6)
+  ]);
+  if (projectsResult.error) throw new Error(`Unable to load public projects: ${projectsResult.error.message}`);
+  if (opportunitiesResult.error) throw new Error(`Unable to load public funding offers: ${opportunitiesResult.error.message}`);
+  return {
+    projects: projectsResult.data || [],
+    fundingOpportunities: opportunitiesResult.data || [],
+    projectCount: projectsResult.count || 0,
+    fundingOpportunityCount: opportunitiesResult.count || 0
+  };
+}
+
+app.get('/', (req, res) => {
+  if (req.session.user && !req.session.user.must_change_password) {
+    return res.redirect('/home');
+  }
+  res.set('Cache-Control', 'no-store');
+  res.render('reference', {});
+});
+
+app.get(['/reference', '/landing'], (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.render('reference', {});
+});
+
+app.get('/api/public/portfolio', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await loadPublicHomePortfolio());
+}));
+
+app.get('/api/dashboard/stats', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  let records = [];
+  try {
+    records = await loadRecords(req);
+  } catch (error) {
+    console.error('Unable to load public dashboard statistics:', error.message);
+  }
+  const upcomingDeadlines = records
+    .filter((record) => record.next_deadline)
+    .sort((a, b) => String(a.next_deadline).localeCompare(String(b.next_deadline)))
+    .slice(0, 12);
+  res.json({
+    summary: {
+      totalRecords: records.length,
+      funders: records.filter((record) => record.record_type === 'Funder').length,
+      fellowships: records.filter((record) => record.record_type === 'Fellowship / Award').length,
+      searchPlatforms: records.filter((record) => record.record_type === 'Search platform').length
+    },
+    upcomingDeadlines,
+    comboniProjectsStats: {
+      totalBudget: 0,
+      totalBeneficiaries: 0,
+      recentProjects: []
+    },
+    funderStats: {
+      recentFunders: records.slice(0, 12)
+    }
+  });
+}));
+
+app.get('/api/records', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const records = await loadRecords(req);
+  res.json({ records, favourites: [] });
+}));
+
+app.get('/api/record/:id', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const records = await loadRecords(req);
+  const record = records.find((item) => String(item.id) === String(req.params.id));
+  if (!record) return res.status(404).json({ error: 'Record not found.' });
+  res.json({ record });
+}));
+
+app.get('/api/deadlines', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const records = await loadRecords(req);
+  res.json({
+    records: records
+      .filter((record) => record.next_deadline)
+      .sort((a, b) => String(a.next_deadline).localeCompare(String(b.next_deadline)))
+  });
+}));
+
+app.get('/api/records/:id', asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const records = await loadRecords(req);
+  const record = records.find((item) => String(item.id) === String(req.params.id));
+  if (!record) return res.status(404).json({ error: 'Record not found.' });
+  res.json(record);
+}));
+
+app.get('/api/auth/me', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ user: req.session.user || null });
+});
+
+app.get('/api/favourites', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ favourites: [] });
+});
+
+app.get('/api/favourites/list', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ records: [], notes: {} });
+});
+
+app.post('/api/favourites/:id', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ favourite: true, id: req.params.id });
+});
+
+app.delete('/api/favourites/:id', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ favourite: false, id: req.params.id });
+});
+
+app.get('/api/projects', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ projects: [] });
+});
+
+app.get('/home', requireUser, asyncRoute(async (req, res) => {
   if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
-  const [records, favouriteIds, campaigns] = await Promise.all([
+  const [records, favouriteIds, campaigns, homePortfolio] = await Promise.all([
     loadRecords(req),
     loadFavouriteIds(req),
-    loadLiveCampaignAds(req)
+    loadLiveCampaignAds(req),
+    loadHomePortfolio(req)
   ]);
   const todayKey = new Date().toISOString().slice(0, 10);
   const deadlineLimit = new Date(`${todayKey}T00:00:00Z`);
@@ -893,14 +1050,20 @@ app.get('/', requireUser, asyncRoute(async (req, res) => {
     categoryCounts,
     recentRecords,
     upcomingDeadlines,
+    ...homePortfolio,
     campaignAds: campaigns.campaignAds,
     campaignAdsAvailable: campaigns.available
   });
 }));
+
+app.get('/api/home/portfolio', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await loadHomePortfolio(req));
+}));
 app.get('/register', (req, res) => res.redirect('/login?invite=1'));
 
 app.get('/login', (req, res) => {
-  if (req.session.user && !req.session.user.must_change_password) return res.redirect('/');
+  if (req.session.user && !req.session.user.must_change_password) return res.redirect('/dashboard');
   res.set('Cache-Control', 'no-store');
   res.render('login', {
     user: req.session.user || null,
@@ -927,24 +1090,38 @@ app.get('/sponsor/dashboard', requireRole('sponsor'), (req, res) => {
 });
 
 app.get('/api/sponsor/dashboard', requireRole('sponsor'), asyncRoute(async (req, res) => {
-  const [opportunitiesResult, applicationsResult, assignmentsResult] = await Promise.all([
+  const [opportunitiesResult, applicationsResult, assignmentsResult, publishedProjectsResult] = await Promise.all([
     db(req).from('sponsor_opportunities').select('*').order('created_at', { ascending: false }),
     db(req).from('sponsor_opportunity_applications').select('*').order('created_at', { ascending: false }),
     db(req).from('sponsor_project_assignments').select('project_id,admin_note,created_at')
-      .eq('sponsor_id', req.session.user.id).order('created_at', { ascending: false })
+      .eq('sponsor_id', req.session.user.id).order('created_at', { ascending: false }),
+    db(req).from('project_ideas')
+      .select('id,title,description,country,sector,stage,primary_category,budget_usd,funding_secured_usd,beneficiaries,is_published,created_at,updated_at')
+      .eq('is_published', true).order('updated_at', { ascending: false })
   ]);
   if (opportunitiesResult.error) throw new Error(`Unable to load your funding opportunities: ${opportunitiesResult.error.message}`);
   if (applicationsResult.error) throw new Error(`Unable to load opportunity applications: ${applicationsResult.error.message}`);
   if (assignmentsResult.error) throw new Error(`Unable to load your project assignments: ${assignmentsResult.error.message}`);
+  if (publishedProjectsResult.error) throw new Error(`Unable to load published projects: ${publishedProjectsResult.error.message}`);
 
   const assignments = assignmentsResult.data || [];
-  const projectIds = assignments.map((assignment) => assignment.project_id);
-  const [projectsResult, milestonesResult, pledgesResult] = await Promise.all([
-    projectIds.length
-      ? db(req).from('project_ideas')
-        .select('id,title,description,country,sector,stage,is_published,created_at,updated_at')
-        .in('id', projectIds)
-      : Promise.resolve({ data: [], error: null }),
+  const assignmentsByProject = new Map(assignments.map((assignment) => [assignment.project_id, assignment]));
+  const publishedProjectIds = new Set((publishedProjectsResult.data || []).map((project) => project.id));
+  const assignedPrivateProjectIds = [...assignmentsByProject.keys()]
+    .filter((projectId) => !publishedProjectIds.has(projectId));
+  const assignedPrivateProjectsResult = assignedPrivateProjectIds.length
+    ? await db(req).from('project_ideas')
+      .select('id,title,description,country,sector,stage,primary_category,budget_usd,funding_secured_usd,beneficiaries,is_published,created_at,updated_at')
+      .in('id', assignedPrivateProjectIds)
+    : { data: [], error: null };
+  if (assignedPrivateProjectsResult.error) throw new Error(`Unable to load assigned projects: ${assignedPrivateProjectsResult.error.message}`);
+
+  const projectById = new Map();
+  [...(publishedProjectsResult.data || []), ...(assignedPrivateProjectsResult.data || [])]
+    .forEach((project) => projectById.set(project.id, project));
+  const projectRows = [...projectById.values()];
+  const projectIds = projectRows.map((project) => project.id);
+  const [milestonesResult, pledgesResult] = await Promise.all([
     projectIds.length
       ? db(req).from('project_milestones').select('*').in('project_id', projectIds).order('position')
       : Promise.resolve({ data: [], error: null }),
@@ -953,12 +1130,10 @@ app.get('/api/sponsor/dashboard', requireRole('sponsor'), asyncRoute(async (req,
       .eq('sponsor_id', req.session.user.id)
       .order('created_at', { ascending: false })
   ]);
-  if (projectsResult.error) throw new Error(`Unable to load assigned projects: ${projectsResult.error.message}`);
   if (milestonesResult.error) throw new Error(`Unable to load project milestones: ${milestonesResult.error.message}`);
   if (pledgesResult.error) throw new Error(`Unable to load your project funding: ${pledgesResult.error.message}`);
 
-  const assignmentsByProject = new Map(assignments.map((assignment) => [assignment.project_id, assignment]));
-  const projects = (projectsResult.data || []).map((project) => ({
+  const projects = projectRows.map((project) => ({
     ...project,
     assignment: assignmentsByProject.get(project.id),
     milestones: (milestonesResult.data || []).filter((milestone) => milestone.project_id === project.id),
@@ -1130,7 +1305,6 @@ app.delete('/api/profile/avatar', requireRole('member', 'admin', 'sponsor'), asy
 }));
 
 app.get('/messages', requireUser, asyncRoute(async (req, res) => {
-  if (req.session.user.role === 'sponsor') return res.redirect('/sponsor/dashboard');
   if (!adminClient) return res.status(503).send('Messaging requires the Supabase service-role key.');
   const [profilesResult, projectsResult] = await Promise.all([
     adminClient.from('profiles').select('id,full_name,email,role').eq('is_active', true),
@@ -2167,11 +2341,11 @@ app.post('/api/pledges', requireRole('member', 'admin', 'sponsor'), asyncRoute(a
   if (!project || (!isAdmin && !isSponsor && !project.is_published)) {
     return res.status(404).json({ error: 'Choose a project available for fundraising.' });
   }
-  if (isSponsor) {
+  if (isSponsor && !project.is_published) {
     const { data: assignment, error: assignmentError } = await db(req).from('sponsor_project_assignments')
       .select('project_id').eq('project_id', project.id).eq('sponsor_id', req.session.user.id).maybeSingle();
     if (assignmentError) return res.status(400).json({ error: assignmentError.message });
-    if (!assignment) return res.status(404).json({ error: 'You can only record funding for projects assigned to your sponsor account.' });
+    if (!assignment) return res.status(404).json({ error: 'This project is not available for sponsorship.' });
   }
 
   const donorName = isAdmin && typeof body.donor_name === 'string'
@@ -2219,12 +2393,12 @@ app.patch('/api/admin/pledges/:id/status', requireRole('admin'), asyncRoute(asyn
   res.json({ pledge: data });
 }));
 
-app.get('/api/conversations', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.get('/api/conversations', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ conversations: await loadConversationList(req) });
 }));
 
-app.post('/api/conversations', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.post('/api/conversations', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   if (!adminClient) return res.status(503).json({ error: 'Messaging requires the Supabase service-role key.' });
   const type = req.body?.type;
   if (!['project', 'direct'].includes(type)) return res.status(400).json({ error: 'Choose a project thread or a private message.' });
@@ -2306,7 +2480,7 @@ app.post('/api/conversations', requireRole('member', 'admin'), asyncRoute(async 
   res.status(existing ? 200 : 201).json({ conversation_id: conversation.id });
 }));
 
-app.get('/api/conversations/:id/messages', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.get('/api/conversations/:id/messages', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   const { data: membership, error: membershipError } = await db(req).from('conversation_participants')
     .select('conversation_id').eq('conversation_id', req.params.id)
     .eq('user_id', req.session.user.id).maybeSingle();
@@ -2329,7 +2503,7 @@ app.get('/api/conversations/:id/messages', requireRole('member', 'admin'), async
   })) });
 }));
 
-app.patch('/api/conversations/:id/read', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.patch('/api/conversations/:id/read', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   const { data, error } = await db(req).from('conversation_participants').update({
     last_read_at: new Date().toISOString()
   }).eq('conversation_id', req.params.id).eq('user_id', req.session.user.id)
@@ -2339,7 +2513,7 @@ app.patch('/api/conversations/:id/read', requireRole('member', 'admin'), asyncRo
   res.json({ read_at: data.last_read_at });
 }));
 
-app.post('/api/conversations/:id/messages', requireRole('member', 'admin'), asyncRoute(async (req, res) => {
+app.post('/api/conversations/:id/messages', requireRole('member', 'admin', 'sponsor'), asyncRoute(async (req, res) => {
   const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
   if (!body || body.length > 4000) return res.status(400).json({ error: 'Message must be between 1 and 4,000 characters.' });
   const { data: membership, error: membershipError } = await db(req).from('conversation_participants')
@@ -2794,6 +2968,7 @@ let realtimeChannel = null;
 let realtimeReconnectTimer = null;
 let realtimeStableTimer = null;
 let realtimeRetryAttempt = 0;
+let realtimeIssueReported = false;
 const realtimeStableDuration = 60000;
 
 function clearRealtimeStableTimer() {
@@ -2802,24 +2977,23 @@ function clearRealtimeStableTimer() {
   realtimeStableTimer = null;
 }
 
-function scheduleRealtimeReconnect(status, error) {
+function scheduleRealtimeReconnect(channel, status, error) {
   setCampaignAdsRealtimeConnected(false);
   clearRealtimeStableTimer();
-  if (realtimeReconnectTimer) return;
+  if (!realtimeIssueReported) {
+    console.warn(`Supabase Realtime ${status}: ${error?.message || 'transport unavailable'}. The Supabase client will retry automatically; live-update polling remains active.`);
+    realtimeIssueReported = true;
+  }
+  if (status !== 'CLOSED' || realtimeReconnectTimer) return;
+
   const delay = Math.min(30000, 1000 * (2 ** Math.min(realtimeRetryAttempt, 5)));
   realtimeRetryAttempt += 1;
-  console.warn(`Supabase Realtime ${status}: ${error?.message || 'transport unavailable'}. Retrying in ${delay / 1000}s; live-update polling remains active.`);
+  console.warn(`Supabase Realtime channel closed. Recreating it in ${delay / 1000}s; live-update polling remains active.`);
   realtimeReconnectTimer = setTimeout(() => {
     realtimeReconnectTimer = null;
-    const previousChannel = realtimeChannel;
+    if (realtimeChannel !== channel) return;
     realtimeChannel = null;
-    if (!previousChannel) return connectRealtime();
-    adminClient.removeChannel(previousChannel)
-      .then(connectRealtime)
-      .catch((removeError) => {
-        console.warn(`Unable to remove the previous Realtime channel: ${removeError.message}`);
-        connectRealtime();
-      });
+    connectRealtime();
   }, delay);
 }
 
@@ -2872,13 +3046,20 @@ function connectRealtime() {
     if (channel !== realtimeChannel) return;
     if (status === 'SUBSCRIBED') {
       setCampaignAdsRealtimeConnected(true);
+      if (realtimeReconnectTimer) {
+        clearTimeout(realtimeReconnectTimer);
+        realtimeReconnectTimer = null;
+      }
       clearRealtimeStableTimer();
       realtimeStableTimer = setTimeout(() => {
         realtimeStableTimer = null;
-        if (channel === realtimeChannel) realtimeRetryAttempt = 0;
+        if (channel === realtimeChannel) {
+          realtimeRetryAttempt = 0;
+          realtimeIssueReported = false;
+        }
       }, realtimeStableDuration);
     } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
-      scheduleRealtimeReconnect(status, error);
+      scheduleRealtimeReconnect(channel, status, error);
     }
   });
 }

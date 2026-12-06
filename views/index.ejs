@@ -12,6 +12,7 @@
   <script>window.FUNDING_PAGE = { filters: <%- JSON.stringify(filters).replace(/</g, '\\u003c') %> };</script>
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/funding.js" defer></script>
 </head>
 <body class="platform-page">
@@ -31,7 +32,18 @@
     </nav>
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
+  <nav class="platform-filter-bar" aria-label="Browse funding records">
+    <a class="<%= !filters.record_type && !filters.primary_category ? 'selected' : '' %>" href="/funding">All records <small><%= totalRecords %></small></a>
+    <% recordTypes.forEach(value => { %>
+      <a class="<%= filters.record_type === value ? 'selected' : '' %>" href="/funding?record_type=<%= encodeURIComponent(value) %>"><%= value %></a>
+    <% }) %>
+    <span class="platform-filter-divider" aria-hidden="true"></span>
+    <% categories.forEach(value => { %>
+      <a class="platform-filter-topic <%= filters.primary_category === value ? 'selected' : '' %>" href="/funding?primary_category=<%= encodeURIComponent(value) %>"><%= value %></a>
+    <% }) %>
+  </nav>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main">
     <section class="funding-intro">
       <div>

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/platform.css">
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script>window.DEADLINE_PAGE = { events: <%- calendarEvents %> };</script>
   <script src="/deadlines.js" defer></script>
 </head>
@@ -23,6 +24,7 @@
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main">
     <section class="page-intro"><div><p class="platform-eyebrow">FUNDING CYCLE TRACKER</p><h1>Deadlines</h1><p>Keep upcoming application dates and fellowship cycles in view.</p></div><span class="deadline-summary"><strong><%= deadlines.length %></strong> upcoming dated opportunities</span></section>
     <section class="deadline-panel">

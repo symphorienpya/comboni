@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/platform.css">
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/funding.js" defer></script>
   <script src="/record.js" defer></script>
 </head>
@@ -20,6 +21,7 @@
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main record-detail-main">
     <a class="back-link" href="/funding">← Back to funding results</a>
     <section class="record-detail-heading">

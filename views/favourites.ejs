@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/platform.css">
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/funding.js" defer></script>
 </head>
 <body class="platform-page">
@@ -22,6 +23,7 @@
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main">
     <section class="page-intro"><div><p class="platform-eyebrow">MY FUNDING SHORTLIST</p><h1>Favourites</h1><p>Keep useful donors, awards and funding tools close at hand.</p></div><a class="button button-outline" href="/funding">Find more funding <span aria-hidden="true">↗</span></a></section>
     <% if (records.length) { %>

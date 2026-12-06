@@ -627,6 +627,20 @@ begin
         and p.id <> new.created_by
         and coalesce(p.notification_preferences ->> 'in_app', 'true') <> 'false';
     end if;
+    insert into public.notifications (user_id, kind, related_id, href, title, message)
+    select owner.id, 'system', new.id, '/fundraising',
+      'New project pledge',
+      case when new.sponsor_id is not null then 'A sponsor recorded '
+        else 'A pledge of ' end
+        || new.currency || ' ' || new.amount::text || ' for your project '
+        || coalesce(project.title, 'a project') || '.'
+    from public.project_ideas project
+    join public.profiles owner on owner.id = project.created_by
+    where project.id = new.project_id
+      and owner.role = 'member'
+      and owner.is_active
+      and owner.id <> new.created_by
+      and coalesce(owner.notification_preferences ->> 'in_app', 'true') <> 'false';
   elsif tg_op = 'UPDATE' and old.status is distinct from new.status
     and coalesce(auth.uid(), new.created_by) <> new.created_by then
     insert into public.notifications (user_id, kind, related_id, href, title, message)
@@ -922,7 +936,8 @@ create policy "Admins manage funding database sources"
 
 drop policy if exists "Members see their projects and admins see all" on public.project_ideas;
 drop policy if exists "Members and assigned sponsors view projects" on public.project_ideas;
-create policy "Members and assigned sponsors view projects"
+drop policy if exists "Members and sponsors view published projects" on public.project_ideas;
+create policy "Members and sponsors view published projects"
   on public.project_ideas for select to authenticated
   using (
     public.is_platform_admin()
@@ -932,9 +947,12 @@ create policy "Members and assigned sponsors view projects"
     )
     or (
       public.is_active_sponsor()
-      and exists (
-        select 1 from public.sponsor_project_assignments spa
-        where spa.project_id = id and spa.sponsor_id = (select auth.uid())
+      and (
+        is_published
+        or exists (
+          select 1 from public.sponsor_project_assignments spa
+          where spa.project_id = id and spa.sponsor_id = (select auth.uid())
+        )
       )
     )
   );
@@ -1153,7 +1171,8 @@ create policy "Admins manage sponsor project assignments"
 
 drop policy if exists "Members and admins view project milestones" on public.project_milestones;
 drop policy if exists "Members and assigned sponsors view project milestones" on public.project_milestones;
-create policy "Members and assigned sponsors view project milestones"
+drop policy if exists "Members and sponsors view published project milestones" on public.project_milestones;
+create policy "Members and sponsors view published project milestones"
   on public.project_milestones for select to authenticated
   using (
     public.is_platform_admin()
@@ -1167,9 +1186,15 @@ create policy "Members and assigned sponsors view project milestones"
     )
     or (
       public.is_active_sponsor()
-      and exists (
-        select 1 from public.sponsor_project_assignments spa
-        where spa.project_id = project_milestones.project_id and spa.sponsor_id = (select auth.uid())
+      and (
+        exists (
+          select 1 from public.project_ideas p
+          where p.id = project_milestones.project_id and p.is_published
+        )
+        or exists (
+          select 1 from public.sponsor_project_assignments spa
+          where spa.project_id = project_milestones.project_id and spa.sponsor_id = (select auth.uid())
+        )
       )
     )
   );
@@ -1226,7 +1251,8 @@ create policy "Members record their own project pledges"
     )
   );
 drop policy if exists "Assigned sponsors record their project pledges" on public.fundraising_pledges;
-create policy "Assigned sponsors record their project pledges"
+drop policy if exists "Sponsors record pledges for published or assigned projects" on public.fundraising_pledges;
+create policy "Sponsors record pledges for published or assigned projects"
   on public.fundraising_pledges for insert to authenticated
   with check (
     sponsor_id = (select auth.uid())
@@ -1234,9 +1260,15 @@ create policy "Assigned sponsors record their project pledges"
     and public.is_active_sponsor()
     and status = 'pledged'
     and donor_email = (select email from public.profiles where id = (select auth.uid()))
-    and exists (
-      select 1 from public.sponsor_project_assignments spa
-      where spa.project_id = fundraising_pledges.project_id and spa.sponsor_id = (select auth.uid())
+    and (
+      exists (
+        select 1 from public.project_ideas p
+        where p.id = fundraising_pledges.project_id and p.is_published
+      )
+      or exists (
+        select 1 from public.sponsor_project_assignments spa
+        where spa.project_id = fundraising_pledges.project_id and spa.sponsor_id = (select auth.uid())
+      )
     )
   );
 drop policy if exists "Admins manage fundraising pledges" on public.fundraising_pledges;

@@ -31,7 +31,7 @@
       : `<span class="pledge-status-badge ${escapeHtml(pledge.status)}">${escapeHtml(pledge.status)}</span>`;
     return `<article class="pledge-row" data-pledge-id="${escapeHtml(pledge.id)}">
       <div><strong>${escapeHtml(pledge.project_title)}</strong><small>${escapeHtml(pledge.donor_name)}${pledge.donor_email ? ` · ${escapeHtml(pledge.donor_email)}` : ''}</small>
-      <small>Recorded ${new Date(pledge.created_at).toLocaleDateString()}${pledge.note ? ` · ${escapeHtml(pledge.note)}` : ''}</small></div>
+      <small>Recorded ${new Date(pledge.created_at).toLocaleDateString('en')}${pledge.note ? ` · ${escapeHtml(pledge.note)}` : ''}</small></div>
       <strong>${escapeHtml(pledge.currency)} ${amount}</strong>${status}
     </article>`;
   }

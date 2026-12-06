@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/platform.css">
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/profile.js" defer></script>
 </head>
 <body class="platform-page">
@@ -26,6 +27,7 @@
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main">
     <section class="page-intro"><div><p class="platform-eyebrow">ACCOUNT SETTINGS</p><h1>My profile</h1><p>Keep your contact details and security up to date.</p></div></section>
     <section class="projects-panel account-panel">

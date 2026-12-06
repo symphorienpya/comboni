@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f3864">
+  <meta name="description" content="Discover Comboni community projects seeking sponsors and funding opportunities for local initiatives.">
+  <title>Projects and funding — Comboni Connect</title>
+  <link rel="icon" type="image/jpeg" href="/logo_comboni.jpeg">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/platform.css">
+</head>
+<body class="platform-page landing-page">
+  <header class="platform-header">
+    <a class="platform-brand" href="/"><img class="platform-brand-mark" src="/logo_comboni.jpeg" alt=""><span><strong>Comboni Connect</strong><small>PROJECT SPONSORSHIP</small></span></a>
+    <nav class="platform-nav" aria-label="Main navigation">
+      <a class="active" href="/">Overview</a><a href="#for-sponsors">Projects</a><a href="#funding-partners">Funding offers</a><a href="#project-owners">Submit a project</a><a href="#how-it-works">How it works</a>
+    </nav>
+    <div class="platform-user"><a class="button button-outline button-small" href="/login">Sign in</a><a class="button button-primary button-small" href="/register">Request access</a></div>
+  </header>
+
+  <div class="landing-filter-bar" role="group" aria-label="Filter published listings">
+    <button class="selected" type="button" data-landing-view="both" aria-pressed="true">All listings <span data-landing-count="all">—</span></button>
+    <button type="button" data-landing-view="projects" aria-pressed="false">Projects <span data-landing-count="projects">—</span></button>
+    <button type="button" data-landing-view="funding" aria-pressed="false">Funding offers <span data-landing-count="funding">—</span></button>
+    <span class="landing-filter-divider" aria-hidden="true"></span>
+    <button class="landing-filter-topic selected" type="button" data-landing-category="all" aria-pressed="true">All focus areas</button>
+    <button class="landing-filter-topic" type="button" data-landing-category="pastoral" aria-pressed="false">Pastoral</button>
+    <button class="landing-filter-topic" type="button" data-landing-category="development" aria-pressed="false">Development</button>
+    <button class="landing-filter-topic" type="button" data-landing-category="charity" aria-pressed="false">Charity</button>
+    <button class="landing-filter-topic" type="button" data-landing-category="emergency" aria-pressed="false">Emergency support</button>
+  </div>
+
+  <main class="platform-main landing-main" data-landing-portfolio>
+    <section class="landing-executive-overview" aria-labelledby="landing-overview-title">
+      <div class="landing-executive-copy">
+        <p class="platform-eyebrow">PROJECT AND FUNDING DASHBOARD</p>
+        <h1 id="landing-overview-title">Good projects grow when the right people come together.</h1>
+        <p>Explore published community initiatives, discover funding offers, and connect your organization with work that matters. Project sponsorship starts with a clear proposal and a committed partner.</p>
+      </div>
+      <div>
+        <p class="landing-mode-label">CHOOSE A DASHBOARD VIEW</p>
+        <div class="landing-dashboard-modes" role="group" aria-label="Choose dashboard view">
+          <button class="selected" type="button" data-landing-view="both" aria-pressed="true"><span aria-hidden="true">01</span> Projects and funding</button>
+          <button type="button" data-landing-view="projects" aria-pressed="false"><span aria-hidden="true">02</span> Projects seeking sponsors</button>
+          <button type="button" data-landing-view="funding" aria-pressed="false"><span aria-hidden="true">03</span> Funding opportunities</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-metrics" aria-label="Published portfolio overview">
+      <article class="landing-metric">
+        <span class="landing-metric-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 20V8l8-4 8 4v12M8 20v-6h8v6M9 9h.01M15 9h.01"/></svg>
+        </span>
+        <span><small>Published projects</small><strong data-landing-stat="projects">—</strong></span>
+      </article>
+      <article class="landing-metric">
+        <span class="landing-metric-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 8h18v12H3zM7 8V5h10v3M7 13h.01M12 13h.01M17 13h.01M8 20v-3h8v3"/></svg>
+        </span>
+        <span><small>Funding offers</small><strong data-landing-stat="funding">—</strong></span>
+      </article>
+      <article class="landing-metric">
+        <span class="landing-metric-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+        </span>
+        <span><small>Featured locations</small><strong data-landing-stat="locations">—</strong></span>
+      </article>
+    </section>
+
+    <section class="landing-portfolio-section" aria-labelledby="landing-portfolio-title">
+      <div class="landing-section-heading">
+        <div><p class="platform-eyebrow">EXPLORE THE PORTFOLIO</p><h2 id="landing-portfolio-title">Projects and opportunities</h2></div>
+        <span class="landing-live-state" data-landing-live-state role="status" aria-live="polite">Loading published listings…</span>
+      </div>
+      <div class="landing-dashboard-grid" data-landing-dashboard-grid data-view="both">
+        <section class="landing-dashboard-panel" id="for-sponsors" data-dashboard-panel="projects" aria-labelledby="landing-projects-title">
+          <div class="landing-panel-heading">
+            <div><p class="platform-eyebrow">PROJECTS</p><h3 id="landing-projects-title">Seeking sponsors</h3></div>
+            <a href="/login">Explore all <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="landing-record-list" data-landing-projects>
+            <div class="landing-loading-card" aria-hidden="true"></div>
+            <div class="landing-loading-card" aria-hidden="true"></div>
+            <div class="landing-loading-card" aria-hidden="true"></div>
+          </div>
+        </section>
+        <section class="landing-dashboard-panel" id="funding-partners" data-dashboard-panel="funding" aria-labelledby="landing-funding-title">
+          <div class="landing-panel-heading">
+            <div><p class="platform-eyebrow">FUNDING OFFERS</p><h3 id="landing-funding-title">Support for local initiatives</h3></div>
+            <a href="/login">Explore all <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="landing-record-list" data-landing-funding>
+            <div class="landing-loading-card" aria-hidden="true"></div>
+            <div class="landing-loading-card" aria-hidden="true"></div>
+            <div class="landing-loading-card" aria-hidden="true"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="landing-audience-grid" id="how-it-works" aria-label="How Comboni Connect works">
+      <article class="landing-audience-card" id="project-owners">
+        <span class="landing-card-icon" aria-hidden="true">01</span>
+        <p class="platform-eyebrow">PROJECT OWNERS</p>
+        <h2>Bring your community project forward.</h2>
+        <p>Share the need, location, goals, and estimated budget. After review and publication, your initiative can be discovered by potential sponsors.</p>
+        <a href="/login">Submit a project <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="landing-audience-card">
+        <span class="landing-card-icon" aria-hidden="true">02</span>
+        <p class="platform-eyebrow">SPONSORS</p>
+        <h2>Turn a commitment into practical support.</h2>
+        <p>Review published projects, follow progress milestones, and register a sponsorship pledge through your secure partner dashboard.</p>
+        <a href="/login">Find a project <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="landing-audience-card">
+        <span class="landing-card-icon" aria-hidden="true">03</span>
+        <p class="platform-eyebrow">FUNDING PARTNERS</p>
+        <h2>Connect opportunities with local work.</h2>
+        <p>Share grants and partnership offers so community organizations can discover support that fits their projects and timelines.</p>
+        <a href="/login">Share an opportunity <span aria-hidden="true">→</span></a>
+      </article>
+    </section>
+
+    <section class="landing-footer-cta" id="project-owners-cta">
+      <div><p class="platform-eyebrow">BUILD THE NEXT PARTNERSHIP</p><h2>Every lasting partnership begins with a conversation.</h2></div>
+      <a class="button button-light" href="/login">Get started with Comboni Connect <span aria-hidden="true">→</span></a>
+    </section>
+  </main>
+  <footer class="platform-footer">Comboni Connect · Projects, sponsors, and partners working together</footer>
+  <script src="/landing-portfolio.js" defer></script>
+</body>
+</html>

@@ -61,7 +61,7 @@
   function renderMessages(messages) {
     messageList.innerHTML = messages.length ? messages.map((message) => `
       <article class="message-bubble ${message.is_mine ? 'mine' : ''}">
-        <div><strong>${escapeHtml(message.sender_name)}</strong><time datetime="${escapeHtml(message.created_at)}">${new Date(message.created_at).toLocaleString()}</time></div>
+        <div><strong>${escapeHtml(message.sender_name)}</strong><time datetime="${escapeHtml(message.created_at)}">${new Date(message.created_at).toLocaleString('en')}</time></div>
         <p>${escapeHtml(message.body)}</p>
       </article>`).join('') : '<p class="platform-empty compact-empty">No messages here yet. Send the first message.</p>';
     messageList.scrollTop = messageList.scrollHeight;
@@ -156,7 +156,7 @@
 
   const bodyInput = sendForm.elements.body;
   bodyInput.addEventListener('input', () => {
-    document.querySelector('[data-message-count]').textContent = `${bodyInput.value.length.toLocaleString()} / 4,000`;
+    document.querySelector('[data-message-count]').textContent = `${bodyInput.value.length.toLocaleString('en')} / 4,000`;
   });
   sendForm.addEventListener('submit', async (event) => {
     event.preventDefault();

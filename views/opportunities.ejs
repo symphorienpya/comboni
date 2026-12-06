@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/platform.css">
   <script src="/site.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/opportunities.js" defer></script>
 </head>
 <body class="platform-page" data-role="<%= user.role %>">
@@ -18,6 +19,13 @@
     <nav class="platform-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/funding">Find funding</a><a href="/projects">Projects</a><a class="active" href="/opportunities">Funding offers</a><a href="/dashboard">Dashboard</a></nav>
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" data-logout type="button">Sign out</button></div>
   </header>
+  <nav class="platform-filter-bar" aria-label="Browse project and funding pages">
+    <a href="/projects">Projects seeking sponsors</a>
+    <a href="/funding">Funding directory</a>
+    <a class="selected" href="#opportunity-list">Approved funding offers</a>
+    <a href="/deadlines">Upcoming deadlines</a>
+  </nav>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main opportunities-main" data-opportunity-board>
     <section class="opportunities-hero">
       <div><p class="platform-eyebrow">PARTNER FUNDING · APPROVED OFFERS</p><h1>Funding opportunities<br>for <span>Comboni communities.</span></h1><p>Explore current offers shared by funding partners. Each listing is reviewed by a Comboni administrator before it is published.</p></div>
@@ -29,7 +37,7 @@
       <span class="opportunity-board-live" data-live-state><i></i>Checking for updates</span>
     </section>
     <p class="opportunity-board-notice" data-board-notice role="status" hidden></p>
-    <section class="opportunity-board-grid" data-opportunity-list><div class="sponsor-loading">Loading opportunities…</div></section>
+    <section class="opportunity-board-grid" id="opportunity-list" data-opportunity-list><div class="sponsor-loading">Loading opportunities…</div></section>
     <section class="opportunity-board-empty" data-empty hidden><span>◎</span><h2>No matching opportunities</h2><p>Try a different search or category. New approved offers will appear here automatically.</p></section>
     <footer class="platform-footer">Comboni Connect · Funding opportunities are reviewed before publication.</footer>
   </main>

@@ -50,7 +50,7 @@
   function formatDate(value) {
     if (!value) return 'Rolling deadline';
     const date = new Date(`${value}T00:00:00`);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
   function statusClass(status) {
@@ -106,9 +106,9 @@
 
   function formatMoney(amount, currency) {
     try {
-      return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(amount));
+      return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(amount));
     } catch {
-      return `${currency} ${Number(amount).toLocaleString()}`;
+      return `${currency} ${Number(amount).toLocaleString('en')}`;
     }
   }
 
@@ -116,7 +116,7 @@
     const container = root.querySelector('[data-list="projects"]');
     setCount('projects', projects.length);
     if (!projects.length) {
-      container.innerHTML = '<div class="sponsor-empty"><span>◈</span><strong>Your project portfolio is ready to grow</strong><p>An administrator will assign projects for you to follow. You will only see projects connected to your sponsor account.</p></div>';
+      container.innerHTML = '<div class="sponsor-empty"><span>◈</span><strong>No projects are seeking support yet</strong><p>Published projects will appear here so you can review them and record a sponsorship pledge.</p></div>';
       return;
     }
     container.innerHTML = projects.map((project) => {
@@ -127,30 +127,81 @@
         pledgeTotals.set(pledge.currency, (pledgeTotals.get(pledge.currency) || 0) + Number(pledge.amount));
       });
       return `<article class="sponsor-project-card">
-        <div class="sponsor-project-top"><div><span class="project-stage">${escapeHtml(project.stage)}</span><span class="project-country">${escapeHtml(project.country)}</span></div><span class="project-access">${project.is_published ? 'Community project' : 'Private assignment'}</span></div>
+        <div class="sponsor-project-top"><div><span class="project-stage">${escapeHtml(project.stage)}</span><span class="project-country">${escapeHtml(project.country)}</span></div><span class="project-access">${project.is_published ? 'Open for sponsorship' : 'Private assignment'}</span></div>
         <h3>${escapeHtml(project.title)}</h3><p class="sponsor-project-description">${escapeHtml(project.description || 'Project details have not been added yet.')}</p>
         ${project.assignment?.admin_note ? `<div class="assignment-context"><span>PARTNER CONTEXT</span><p>${escapeHtml(project.assignment.admin_note)}</p></div>` : ''}
+        ${Number(project.budget_usd) > 0 ? `<div class="project-pledge-summary"><span>Project funding goal</span><strong>${escapeHtml(formatMoney(project.budget_usd, 'USD'))}</strong></div>` : ''}
         <div class="project-progress-heading"><span>Milestone progress</span><strong>${completed} / ${project.milestones.length} complete</strong></div>
         <div class="project-progress"><span style="width:${progress}%"></span></div>
-        <div class="project-pledge-summary"><span>Your tracked contribution</span><strong>${pledgeTotals.size ? [...pledgeTotals.entries()].map(([currency, total]) => formatMoney(total, currency)).map(escapeHtml).join(' · ') : 'No contributions recorded'}</strong></div>
+        <div class="project-pledge-summary"><span>Your recorded sponsorship</span><strong>${pledgeTotals.size ? [...pledgeTotals.entries()].map(([currency, total]) => formatMoney(total, currency)).map(escapeHtml).join(' · ') : 'No pledge recorded yet'}</strong></div>
         <details class="project-detail-drawer"><summary>Project milestones and funding activity</summary>
           ${project.milestones.length ? `<ul class="sponsor-milestones">${project.milestones.map((milestone) => `<li><span class="milestone-mark ${statusClass(milestone.status)}"></span><span><strong>${escapeHtml(milestone.title)}</strong><small>${escapeHtml(milestone.status.replace('_', ' '))}${milestone.due_date ? ` · Due ${escapeHtml(formatDate(milestone.due_date))}` : ''}</small></span></li>`).join('')}</ul>` : '<p class="sponsor-no-milestones">Milestones will appear here when the project team adds them.</p>'}
           ${project.pledges.length ? `<ul class="sponsor-pledges">${project.pledges.map((pledge) => `<li><span>${escapeHtml(pledge.status)} · ${escapeHtml(formatDate(pledge.created_at?.slice(0, 10)))}</span><strong>${escapeHtml(formatMoney(pledge.amount, pledge.currency))}</strong></li>`).join('')}</ul>` : ''}
         </details>
         <form class="sponsor-pledge-form" data-pledge-form>
           <input type="hidden" name="project_id" value="${escapeHtml(project.id)}">
-          <label><span>Record your pledge</span><input name="amount" type="number" min="0.01" max="999999999999.99" step="0.01" required placeholder="Amount"></label>
+          <label><span>Sponsorship pledge</span><input name="amount" type="number" min="0.01" max="999999999999.99" step="0.01" required placeholder="Pledge amount"></label>
           <label><span>Currency</span><select name="currency"><option>USD</option><option>EUR</option><option>GBP</option><option>CAD</option><option>AUD</option></select></label>
-          <button type="submit">Add pledge</button>
+          <button type="submit">Record pledge</button>
+          <small class="sponsor-pledge-disclaimer">Pledges are tracking records only. The platform does not process payments.</small>
         </form>
       </article>`;
     }).join('');
+  }
+
+  function renderAnalytics(data) {
+    const opportunities = data.opportunities || [];
+    const applications = data.applications || [];
+    const projects = data.projects || [];
+    const milestones = projects.flatMap((project) => project.milestones || []);
+    const publishedOffers = opportunities.filter((item) => item.status === 'published').length;
+    const reviewedApplications = applications.filter((item) =>
+      ['reviewing', 'shortlisted', 'declined', 'awarded'].includes(item.status)).length;
+    const completedMilestones = milestones.filter((item) => item.status === 'completed').length;
+    const metrics = [
+      {
+        name: 'offers',
+        current: publishedOffers,
+        total: opportunities.length,
+        caption: 'of submitted offers are published'
+      },
+      {
+        name: 'applications',
+        current: reviewedApplications,
+        total: applications.length,
+        caption: 'of applications have a review status'
+      },
+      {
+        name: 'milestones',
+        current: completedMilestones,
+        total: milestones.length,
+        caption: 'of project milestones are complete'
+      }
+    ];
+
+    metrics.forEach(({ name, current, total, caption }) => {
+      const percentage = total ? Math.min(100, Math.round((current / total) * 100)) : 0;
+      const value = root.querySelector(`[data-analytics-value="${name}"]`);
+      const progress = root.querySelector(`[data-analytics-progress="${name}"]`);
+      const captionElement = root.querySelector(`[data-analytics-caption="${name}"]`);
+      value.textContent = `${current} / ${total}`;
+      progress.setAttribute('aria-valuenow', String(percentage));
+      progress.setAttribute('aria-valuetext', `${current} of ${total}`);
+      progress.firstElementChild.style.width = `${percentage}%`;
+      captionElement.textContent = total
+        ? `${percentage}% ${caption}`
+        : 'No activity to measure yet';
+    });
+
+    root.querySelector('[data-analytics-updated]').textContent =
+      `Updated ${new Date().toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}`;
   }
 
   function renderDashboard(data) {
     renderOpportunities(data.opportunities || []);
     renderApplications(data.applications || [], data.opportunities || []);
     renderProjects(data.projects || []);
+    renderAnalytics(data);
   }
 
   function isEditing() {
@@ -249,7 +300,7 @@
     button.disabled = true;
     try {
       const result = await api('/api/pledges', { method: 'POST', body: Object.fromEntries(new FormData(pledgeForm).entries()) });
-      showToast(`Pledge of ${formatMoney(result.pledge.amount, result.pledge.currency)} recorded.`);
+      showToast(`Sponsorship pledge of ${formatMoney(result.pledge.amount, result.pledge.currency)} recorded.`);
       await refreshDashboard();
     } catch (error) {
       showToast(error.message, true);
@@ -268,7 +319,7 @@
     }
   });
 
-  root.querySelector('[data-today]').textContent = new Date().toLocaleDateString(undefined, {
+  root.querySelector('[data-today]').textContent = new Date().toLocaleDateString('en', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
   });
 

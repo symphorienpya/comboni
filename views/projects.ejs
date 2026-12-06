@@ -11,6 +11,7 @@
   <script>window.PROJECT_PAGE = { role: <%- JSON.stringify(user.role) %>, userId: <%- JSON.stringify(user.id) %> };</script>
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/projects.js" defer></script>
 </head>
 <body class="platform-page">
@@ -23,19 +24,31 @@
     </nav>
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
+  <nav class="platform-filter-bar" aria-label="Browse project resources">
+    <a class="selected" href="#project-list">Project board</a>
+    <a href="#submit-project">Submit a project</a>
+    <a href="/opportunities">Funding offers</a>
+    <a href="/fundraising">Pledge tracker</a>
+    <span class="platform-filter-divider" aria-hidden="true"></span>
+    <a class="platform-filter-topic <%= !filters.sector ? 'selected' : '' %>" href="/projects">All sectors</a>
+    <% sectors.forEach(value => { %>
+      <a class="platform-filter-topic <%= filters.sector === value ? 'selected' : '' %>" href="/projects?sector=<%= encodeURIComponent(value) %>"><%= value %></a>
+    <% }) %>
+  </nav>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main projects-main">
     <section class="projects-hero">
       <div>
         <p class="platform-eyebrow"><%= user.role === 'admin' ? 'PROJECT MANAGEMENT' : 'COMBONI PROJECTS' %></p>
-        <h1><%= user.role === 'admin' ? 'Projects and applications' : 'Ideas into impact.' %></h1>
-        <p><%= user.role === 'admin' ? 'Publish project ideas and guide each member application through its review.' : 'Explore published initiatives and apply to support work that matters.' %></p>
+        <h1><%= user.role === 'admin' ? 'Projects and applications' : 'Connect your project with support.' %></h1>
+        <p><%= user.role === 'admin' ? 'Review project proposals and publish initiatives so sponsors can discover and support them.' : 'Share your initiative for review. Once published, sponsors can discover it and record a pledge directly.' %></p>
       </div>
       <div class="projects-hero-stat"><strong><%= projects.filter(project => project.is_published).length %></strong><span>published projects</span></div>
     </section>
 
     <section class="projects-panel" id="submit-project">
-        <div class="projects-panel-heading"><div><p class="platform-eyebrow"><%= user.role === 'admin' ? 'CREATE A PROJECT' : 'SHARE AN IDEA' %></p><h2><%= user.role === 'admin' ? 'Add a project to the board' : 'Submit a project for publication' %></h2><p><%= user.role === 'admin' ? 'New projects start unpublished. Publish them when members can apply.' : 'An administrator reviews project ideas before making them available for applications.' %></p></div></div>
+        <div class="projects-panel-heading"><div><p class="platform-eyebrow"><%= user.role === 'admin' ? 'CREATE A PROJECT' : 'SHARE A PROJECT' %></p><h2><%= user.role === 'admin' ? 'Add a project to the board' : 'Submit your project for review' %></h2><p><%= user.role === 'admin' ? 'New projects start unpublished. Publish them when they are ready for sponsors to review.' : 'An administrator reviews project proposals before they are shown to sponsors.' %></p></div></div>
         <form class="project-form" id="project-create-form">
           <label><span>Project title *</span><input name="title" maxlength="200" required></label>
           <label><span>Country *</span><input name="country" maxlength="120" required></label>
@@ -45,14 +58,14 @@
           <label><span>Church preference</span><select name="church_preference"><% churchPreferences.forEach(preference => { %><option value="<%= preference %>"><%= preference %></option><% }) %></select></label>
           <label><span>Estimated budget (USD)</span><input name="budget_usd" type="number" min="0" step="0.01"></label>
           <label class="project-form-wide"><span>Project description</span><textarea name="description" maxlength="5000" rows="4"></textarea></label>
-          <div class="project-form-actions"><button class="button button-primary" type="submit">Submit project idea</button></div>
+          <div class="project-form-actions"><button class="button button-primary" type="submit">Submit project for review</button></div>
           <p class="project-form-message" data-project-form-message role="status" hidden></p>
         </form>
     </section>
 
     <section class="projects-panel" id="project-list">
       <div class="projects-panel-heading">
-        <div><p class="platform-eyebrow"><%= user.role === 'admin' ? 'PROJECT REGISTER' : 'OPEN FOR APPLICATIONS' %></p><h2><%= user.role === 'admin' ? 'Project ideas' : 'Published projects' %></h2></div>
+        <div><p class="platform-eyebrow"><%= user.role === 'admin' ? 'PROJECT REGISTER' : 'PROJECTS SEEKING SUPPORT' %></p><h2><%= user.role === 'admin' ? 'Project ideas' : 'Published projects' %></h2></div>
         <span class="project-sync-status" data-project-sync-status aria-live="polite">Connecting to live updates…</span>
         <form class="project-filters" method="get" action="/projects">
           <select name="country" aria-label="Filter by country"><option value="">All countries</option><% countries.forEach(country => { %><option value="<%= country %>" <%= filters.country === country ? 'selected' : '' %>><%= country %></option><% }) %></select>
@@ -116,7 +129,7 @@
       <section class="projects-panel" id="project-details">
         <div class="projects-panel-heading"><div><p class="platform-eyebrow">PROJECT DETAILS</p><h2><%= selectedProject.title %></h2></div><a class="button button-outline button-small" href="/projects">Close details</a></div>
         <p class="project-description"><%= selectedProject.description || 'No description provided.' %></p>
-        <% if (matches.length) { %><h3 class="project-matches-title">Potential funders for this idea</h3><div class="project-match-list"><% matches.forEach(match => { %><a href="/records/<%= encodeURIComponent(match.id) %>"><strong><%= match.name %></strong><span><%= match.primary_category %> · <%= match.fit || 'Not rated' %></span></a><% }) %></div><% } %>
+        <% if (matches.length) { %><h3 class="project-matches-title">Potential funding sources</h3><div class="project-match-list"><% matches.forEach(match => { %><a href="/records/<%= encodeURIComponent(match.id) %>"><strong><%= match.name %></strong><span><%= match.primary_category %> · <%= match.fit || 'Not rated' %></span></a><% }) %></div><% } %>
         <% if (selectedProject.canEdit) { %>
           <details class="project-edit-details">
             <summary>Edit project and delivery targets</summary>

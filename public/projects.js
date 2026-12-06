@@ -127,7 +127,7 @@
         <div class="application-card-heading"><strong>${escapeHtml(applicant.full_name || applicant.email || 'Member')}</strong><span>${escapeHtml(applicant.email || '')}</span></div>
         <h3>${escapeHtml(application.project_title)}</h3>
         <p>${escapeHtml(application.message || 'No accompanying message.')}</p>
-        <small>Submitted ${new Date(application.created_at).toLocaleString()}</small>
+        <small>Submitted ${new Date(application.created_at).toLocaleString('en')}</small>
       </div>
       <form class="application-review-form" data-review-application="${escapeHtml(application.id)}">
         <label><span>Decision</span><select name="status">${statusOptions.map((status) => `<option value="${status}" ${application.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>
@@ -140,7 +140,7 @@
 
   function memberApplicationRow(application) {
     return `<article class="member-application-row" data-member-application="${escapeHtml(application.id)}">
-      <div><strong>${escapeHtml(application.project_title)}</strong><small>Applied ${new Date(application.created_at).toLocaleDateString()}</small></div>
+      <div><strong>${escapeHtml(application.project_title)}</strong><small>Applied ${new Date(application.created_at).toLocaleDateString('en')}</small></div>
       <span class="application-status-badge ${escapeHtml(application.status)}">${escapeHtml(application.status.replace('_', ' '))}</span>
       <span class="application-process-badge">${escapeHtml(application.process_status.replace('_', ' '))}</span>
     </article>`;
@@ -154,7 +154,7 @@
       && (!parameters.get('stage') || project.stage === parameters.get('stage')));
     projectList.innerHTML = projects.length
       ? projects.map(projectCard).join('')
-      : '<div class="platform-empty"><h3>No projects to show yet</h3><p>Published projects will appear here when available.</p></div>';
+      : '<div class="platform-empty"><h3>No projects to show yet</h3><p>Published projects seeking sponsor support will appear here.</p></div>';
 
     if (config.role === 'admin' && applicationList) {
       const applications = board.applications || [];
@@ -202,7 +202,7 @@
           method: 'PATCH',
           body: { is_published: publishButton.dataset.published !== 'true' }
         });
-        showToast(publishButton.dataset.published === 'true' ? 'Project unpublished.' : 'Project published for members.');
+        showToast(publishButton.dataset.published === 'true' ? 'Project unpublished.' : 'Project published for sponsors.');
         await refreshBoard();
       } catch (error) {
         publishButton.disabled = false;
@@ -255,8 +255,8 @@
         await api('/api/projects', { method: 'POST', body: values });
         createForm.reset();
         notice.textContent = config.role === 'admin'
-          ? 'Project created as unpublished. Publish it when it is ready for member applications.'
-          : 'Project submitted. It will be visible to members after administrator publication.';
+          ? 'Project created as unpublished. Publish it when sponsors can review and support it.'
+          : 'Project submitted for review. Sponsors will be able to discover it after publication.';
         notice.hidden = false;
         await refreshBoard();
       } catch (error) {
@@ -399,8 +399,8 @@
     const update = JSON.parse(event.data);
     if (['projects', 'applications'].includes(update.resource)) {
       refreshBoard().catch(showSyncError);
-      if (update.resource === 'projects') refreshMilestones().catch(showSyncError);
     }
+    if (['projects', 'pledges'].includes(update.resource)) refreshMilestones().catch(showSyncError);
   });
   source.addEventListener('live-connection', (event) => {
     const connection = JSON.parse(event.data);

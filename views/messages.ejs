@@ -12,6 +12,7 @@
   <script>window.MESSAGE_PAGE = { userId: <%- JSON.stringify(user.id) %>, role: <%- JSON.stringify(user.role) %> };</script>
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/messages.js" defer></script>
 </head>
 <body class="platform-page">
@@ -25,6 +26,7 @@
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main">
     <section class="page-intro"><div><p class="platform-eyebrow">PRIVATE COMMUNICATIONS</p><h1>Messages</h1><p>Keep project conversations and administrator messages in one secure place.</p></div></section>
     <section class="projects-panel message-compose-panel">

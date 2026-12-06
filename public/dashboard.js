@@ -62,7 +62,7 @@
     setList('applications', applications.map((application) => `
       <article class="dashboard-row">
         <div><strong>${escapeHtml(application.project_title || application.opportunities?.title || 'Project')}</strong>
-          <small>Applied ${new Date(application.created_at).toLocaleDateString()}${application.message ? ` · ${escapeHtml(application.message)}` : ''}</small></div>
+          <small>Applied ${new Date(application.created_at).toLocaleDateString('en')}${application.message ? ` · ${escapeHtml(application.message)}` : ''}</small></div>
         <div class="review-actions"><span class="status-pill ${escapeHtml(application.status)}">${escapeHtml(application.status)}</span><span class="status-pill">${escapeHtml(application.process_status || 'received')}</span>${allowReview && application.status === 'pending' ? `<button data-review="${escapeHtml(application.id)}" data-status="approved">Approve</button><button data-review="${escapeHtml(application.id)}" data-status="denied">Deny</button>` : ''}</div>
       </article>`).join(''));
   }
@@ -99,7 +99,7 @@
     setList('interests', interests.map((interest) => `
       <article class="dashboard-row">
         <div><strong>${escapeHtml(interest.opportunities?.title || 'Opportunity')}</strong>
-          <small>${escapeHtml(interest.opportunities?.country || '')} · Interest shared ${new Date(interest.created_at).toLocaleDateString()}</small></div>
+          <small>${escapeHtml(interest.opportunities?.country || '')} · Interest shared ${new Date(interest.created_at).toLocaleDateString('en')}</small></div>
         <a class="dashboard-row-link" href="/#opportunities">View board ↗</a>
       </article>`).join(''));
   }
@@ -222,7 +222,7 @@
   });
 
   const today = root.querySelector('[data-today]');
-  today.textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  today.textContent = new Date().toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' });
 
   refreshDashboard(true).then(() => {
     root.querySelector('[data-dashboard-error]')?.remove();

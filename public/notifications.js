@@ -36,7 +36,7 @@
       <button class="notification-item ${notification.is_read ? '' : 'unread'}" type="button" data-notification-id="${escapeHtml(notification.id)}" data-notification-href="${escapeHtml(notification.href || '')}">
         <strong>${escapeHtml(notification.title)}</strong>
         <span>${escapeHtml(notification.message)}</span>
-        <small>${new Date(notification.created_at).toLocaleString()}</small>
+        <small>${new Date(notification.created_at).toLocaleString('en')}</small>
       </button>`).join('');
   }
 

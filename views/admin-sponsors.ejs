@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/platform.css">
   <script src="/site.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/admin-sponsors.js" defer></script>
 </head>
 <body class="platform-page">
@@ -17,6 +18,7 @@
     <nav class="platform-nav" aria-label="Main navigation"><a href="/admin">Admin</a><a class="active" href="/admin/sponsors">Sponsors</a><a href="/projects">Projects</a><a href="/opportunities">Funding offers</a></nav>
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main sponsor-admin-main" data-sponsor-admin>
     <section class="sponsor-admin-hero">
       <div><p class="platform-eyebrow">PARTNER OPERATIONS</p><h1>Sponsor management</h1><p>Create sponsor access, review funding offers, and connect partners to the projects they support.</p></div>

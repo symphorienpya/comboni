@@ -12,6 +12,7 @@
   <script>window.FUNDRAISING_PAGE = { role: <%- JSON.stringify(user.role) %> };</script>
   <script src="/site.js" defer></script>
   <script src="/notifications.js" defer></script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/fundraising.js" defer></script>
 </head>
 <body class="platform-page">
@@ -25,6 +26,7 @@
     <div class="platform-user"><span><%= user.full_name || user.email %></span><button class="button button-outline button-small" id="logout-button" type="button">Sign out</button></div>
   </header>
   <%- include('partials/notifications') %>
+  <%- include('partials/floating-chat') %>
   <main class="platform-main">
     <section class="page-intro"><div><p class="platform-eyebrow">PROJECT SUPPORT</p><h1>Fundraising and pledges</h1><p>Record commitments and follow their status. This page does not process payments or collect card or bank details.</p></div></section>
     <section class="projects-panel">

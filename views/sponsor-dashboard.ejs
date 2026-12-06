@@ -12,23 +12,31 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/platform.css">
   <script>window.SPONSOR_DASHBOARD = { organization: <%- JSON.stringify(user.organization || '').replace(/</g, '\\u003c') %> };</script>
+  <script src="/floating-chat.js" defer></script>
   <script src="/sponsor-dashboard.js" defer></script>
 </head>
 <body class="sponsor-page">
   <header class="sponsor-header">
-    <a class="sponsor-brand" href="/sponsor/dashboard"><span class="sponsor-brand-icon">C</span><span><strong>Comboni Connect</strong><small>SPONSOR PORTAL</small></span></a>
+    <a class="sponsor-brand" href="/sponsor/dashboard"><img class="sponsor-brand-icon" src="/logo_comboni.jpeg" alt=""><span><strong>Comboni Connect</strong><small>SPONSOR PORTAL</small></span></a>
     <nav class="sponsor-top-nav" aria-label="Sponsor navigation">
-      <a class="selected" href="#overview">Overview</a><a href="#opportunities">Your opportunities</a><a href="#applications">Applicants</a><a href="#projects">Assigned projects</a><a href="/profile">Account</a>
+      <a class="selected" href="#overview">Overview</a><a href="#opportunities">Your opportunities</a><a href="#applications">Applicants</a><a href="#projects">Projects to sponsor</a><a href="/messages">Messages</a><a href="/profile">Account</a>
     </nav>
     <div class="sponsor-header-actions"><span class="sponsor-live" data-live-state><i></i> Connecting live updates</span><button class="button button-outline button-small" data-logout>Sign out</button></div>
   </header>
+  <nav class="platform-filter-bar" aria-label="Sponsor dashboard sections">
+    <a class="selected" href="#projects">Projects to sponsor</a>
+    <a href="#opportunities">Your funding offers</a>
+    <a href="#applications">Applicants</a>
+    <a href="#opportunity-form">Submit an offer</a>
+  </nav>
+  <%- include('partials/floating-chat') %>
   <main class="sponsor-shell" data-sponsor-dashboard>
     <section class="sponsor-hero" id="overview">
       <div class="sponsor-hero-copy">
         <p class="sponsor-kicker"><span></span> PARTNER PORTFOLIO</p>
         <h1>Welcome back, <span><%= (user.full_name || 'partner').split(' ')[0] %>.</span></h1>
-        <p>Manage your funding opportunities and follow the Comboni projects assigned to <strong><%= user.organization || 'your organization' %></strong>.</p>
-        <div class="sponsor-hero-actions"><a class="button button-light" href="#opportunity-form">Submit an opportunity <span aria-hidden="true">↗</span></a><a class="sponsor-text-link" href="/opportunities">View member opportunity board <span aria-hidden="true">→</span></a></div>
+        <p>Discover published Comboni projects, record sponsorship pledges, and manage funding offers for <strong><%= user.organization || 'your organization' %></strong>.</p>
+        <div class="sponsor-hero-actions"><a class="button button-light" href="#projects">Find a project to sponsor <span aria-hidden="true">↗</span></a><a class="sponsor-text-link" href="/opportunities">View funding opportunities <span aria-hidden="true">→</span></a></div>
       </div>
       <div class="sponsor-hero-art" aria-hidden="true"><div class="sponsor-orbit orbit-one"></div><div class="sponsor-orbit orbit-two"></div><div class="sponsor-orbit orbit-three"></div><div class="sponsor-art-center">C</div><span class="sponsor-art-caption">Impact, made visible</span></div>
       <div class="sponsor-hero-date"><span>PORTFOLIO DATE</span><strong data-today>—</strong></div>
@@ -38,7 +46,28 @@
       <article><span>Live opportunities</span><strong data-stat="published">—</strong><small>Visible to community members</small><i class="stat-mark mark-blue">↗</i></article>
       <article><span>In review</span><strong data-stat="pending">—</strong><small>Awaiting administrator approval</small><i class="stat-mark mark-amber">◷</i></article>
       <article><span>Applicants</span><strong data-stat="applications">—</strong><small>Across your opportunities</small><i class="stat-mark mark-violet">◎</i></article>
-      <article><span>Assigned projects</span><strong data-stat="projects">—</strong><small>In your partner portfolio</small><i class="stat-mark mark-green">◈</i></article>
+      <article><span>Projects to sponsor</span><strong data-stat="projects">—</strong><small>Published and assigned projects</small><i class="stat-mark mark-green">◈</i></article>
+    </section>
+
+    <section class="sponsor-panel sponsor-analytics-panel" id="analytics" aria-labelledby="sponsor-analytics-title">
+      <div class="sponsor-panel-heading"><div><p class="sponsor-kicker">PORTFOLIO INSIGHTS</p><h2 id="sponsor-analytics-title">Activity analytics</h2><p>Live progress across your offers, applicants, and supported projects.</p></div><span class="sponsor-analytics-updated" data-analytics-updated>Updating with portfolio data</span></div>
+      <div class="sponsor-analytics-grid">
+        <article>
+          <div><span>Published funding offers</span><strong data-analytics-value="offers">—</strong></div>
+          <div class="sponsor-analytics-track" role="progressbar" aria-label="Funding offers published" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-analytics-progress="offers"><span></span></div>
+          <small data-analytics-caption="offers">Loading approval share…</small>
+        </article>
+        <article>
+          <div><span>Applications under review or decided</span><strong data-analytics-value="applications">—</strong></div>
+          <div class="sponsor-analytics-track" role="progressbar" aria-label="Applications reviewed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-analytics-progress="applications"><span></span></div>
+          <small data-analytics-caption="applications">Loading review progress…</small>
+        </article>
+        <article>
+          <div><span>Project milestones completed</span><strong data-analytics-value="milestones">—</strong></div>
+          <div class="sponsor-analytics-track" role="progressbar" aria-label="Project milestones completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-analytics-progress="milestones"><span></span></div>
+          <small data-analytics-caption="milestones">Loading delivery progress…</small>
+        </article>
+      </div>
     </section>
 
     <section class="sponsor-content-grid">
@@ -54,8 +83,8 @@
         </section>
 
         <section class="sponsor-panel" id="projects">
-          <div class="sponsor-panel-heading"><div><p class="sponsor-kicker">PROJECT DELIVERY</p><h2>Assigned projects</h2><p>See progress and record your own tracked contribution. Other sponsors’ amounts remain private.</p></div><span class="sponsor-count" data-count="projects">0</span></div>
-          <div class="sponsor-project-list" data-list="projects"><div class="sponsor-loading">Loading your project portfolio…</div></div>
+          <div class="sponsor-panel-heading"><div><p class="sponsor-kicker">PROJECT SPONSORSHIP</p><h2>Projects to sponsor</h2><p>Browse published projects, review their milestones, and record a pledge. Private projects remain visible only when an administrator assigns them to you.</p></div><span class="sponsor-count" data-count="projects">0</span></div>
+          <div class="sponsor-project-list" data-list="projects"><div class="sponsor-loading">Loading projects seeking support…</div></div>
         </section>
       </div>
 
